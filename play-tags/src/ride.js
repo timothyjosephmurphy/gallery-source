@@ -46,7 +46,7 @@ export function installRide({ game, W, low }) {
   const FIN = [
     { t: "That's the whole circuit, and we're back in the centre courtyard.", look: 'none' },
     { t: "1 · This is the checkout fountain: walk into it with your cart and I'll take you to checkout.", look: 'gate' },
-    { t: "2 · This is the Buy Scanner (the checkout gun, key 1). Aim it at a painting and click or tap to buy the painting or its prints.", look: 'none', hi: () => { const h = hud(); return h && (h.closest('#hud,.hud') || h); } },
+    { t: "2 · This is the Buy Scanner (key 1). Aim it at a painting and click, or tap SCAN, to read about it. Right-click, or tap Buy on the card, to buy the painting or its prints.", look: 'none', hi: () => { const h = hud(); return h && (h.closest('#hud,.hud') || h); } },
     { t: '3 · There are other fun tools in the HUD bar to play with. Try them (keys 2, 3, 4 and on).', look: 'none', hi: () => { const h = hud(); return h && (h.parentElement || h); } },
     { t: 'You can ask the guide bot for help at any time: click or tap me for the menu, or press T to ask a question.', look: 'none' },
     { t: 'Ready to hop off? Press Get off.', look: 'none', last: true }];

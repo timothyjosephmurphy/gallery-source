@@ -84,7 +84,7 @@ export function createShopScan({ THREE, scene, camera, paintings, boards = [], w
   function labelMesh(kind, text) { const k = kind + text; if (labels[k]) return labels[k];
     const t = tex(512, 144, (x, w, h) => { const sale = kind === 'sale'; x.fillStyle = sale ? 'rgba(12,40,22,0.94)' : 'rgba(52,10,10,0.94)'; x.fillRect(0, 0, w, h); x.strokeStyle = sale ? '#3aff7a' : '#ff4a3a'; x.lineWidth = 6; x.strokeRect(3, 3, w - 6, h - 6);
       x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = sale ? '#d4ffe0' : '#ffd6d0'; x.font = `bold ${sale ? 64 : 54}px Georgia, serif`; x.fillText(text, w / 2, sale ? 62 : h / 2, w - 30);
-      if (sale) { x.font = '26px Arial, sans-serif'; x.fillStyle = '#9fe0b4'; x.fillText('Original · scan to add to cart', w / 2, 114, w - 30); } });
+      if (sale) { x.font = '26px Arial, sans-serif'; x.fillStyle = '#9fe0b4'; x.fillText(matchMedia('(pointer:coarse)').matches ? 'Original · tap SCAN, then Buy' : 'Original · right-click to buy', w / 2, 114, w - 30); } });
     const m = plane(LABEL_W, LABEL_H, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: true })); m.userData.box = 1; return (labels[k] = m); }
   function showFor(p, kind) {
     if (S.labelFor === p && S.kind === kind) return; hideLabel();
