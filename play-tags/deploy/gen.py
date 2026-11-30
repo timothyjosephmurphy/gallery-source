@@ -22,6 +22,8 @@ for d, _, fs in os.walk(root):
             files[k] = [T[e], open(p, "rb").read().decode("utf-8"), 0]
         elif e == ".glb" and k.startswith("/assets/"):
             files[k] = ["model/gltf-binary", base64.b64encode(open(p, "rb").read()).decode().translate(SW), 1]
+        elif e == ".json" and k.startswith("/assets/stories908"):
+            files[k] = ["application/json; charset=utf-8", open(p, "r", encoding="utf-8").read(), 0]
 
 if os.path.exists("dist/art/paradise-dystopia.jpg"):
     files["/art/paradise-dystopia.jpg"] = [

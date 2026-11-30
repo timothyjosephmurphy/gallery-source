@@ -79,7 +79,7 @@
     new MutationObserver(() => { if (h.textContent !== txt) h.textContent = txt; }).observe(h, { childList: true, characterData: true, subtree: true }); }
   // ---------- tool tips ----------
   const TIPS = {
-    'buy scanner': ['Buy Scanner: aim at a painting and click to add it to your cart', 'Buy Scanner: aim at a painting and tap SCAN to add it to your cart'],
+    'buy scanner': ['Buy Scanner: click a painting to read about it, right-click to buy', 'Buy Scanner: tap SCAN on a painting to read about it, then Buy'],
     'soup thermos': ['Soup Thermos: click to throw soup', 'Soup Thermos: tap THROW to throw soup'],
     'gravity gun': ['Gravity Gun: click to grab or hang, right-click to launch', 'Gravity Gun: tap GRAB to grab or hang, LAUNCH to throw'],
     'glitter cannon': ['Glitter Cannon: hold click to spray, right-click for a burst', 'Glitter Cannon: hold SPRAY, tap BURST for a burst'],

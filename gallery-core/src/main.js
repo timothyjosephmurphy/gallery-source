@@ -8,6 +8,8 @@ import { SOUP, buildThermos, soupBlob, soupSplatTex, sloshSound, splashSound, th
 import { GRAV, buildGravGun, gravPose, createGravGun } from './gravgun.js';
 import { swapToolGLB } from './toolglb.js'; // #199 tool GLBs (CDN)
 import { createShopScan } from './shopscan.js'; // #235 prices, print previews; #201 green / red 'Not for sale' // shared: gravity gun (grab / hang / launch paintings)
+import { buildRetailScanner } from './retailScanner.js'; // #908 retail scanner viewmodel
+import { createScanCard } from './scanCard.js'; // #908 click = info card, right-click = buy
 import { installGlitterBlower } from './glitterblower.js'; // tool pack: glitter cannon + leaf blower (slots after the gravity gun)
 import { installMove } from './move.js'; // movement add-on: sprint, footsteps, elf-chase tuning (museum-move)
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -975,7 +977,8 @@ window.__clearMove868 = clearMove868;
 let wheelT = 0; addEventListener('wheel', e => { const t = performance.now(); if (t - wheelT < 180 || !e.deltaY) return; wheelT = t; setWeapon(window.__toolStep ? window.__toolStep(weapon, e.deltaY < 0 ? -1 : 1) : (weapon + (e.deltaY < 0 ? vm.length - 1 : 1)) % vm.length); }); // 1 soup thermos · 2 buy scanner · 3 gravity gun
 addEventListener('contextmenu', e => { if (controls.isLocked || weapon === 2) e.preventDefault(); });
 addEventListener('mousedown', e => { if (controls.isLocked && e.button === 2 && weapon === 2 && !window.__reading && grav) grav.secondary(); });
-addEventListener('mousedown', e => { if (controls.isLocked && e.button === 0 && !window.__reading) { if (books.tryOpen(new THREE.Vector2(0, 0))) return; fire(); } });
+addEventListener('mousedown', e => { if (controls.isLocked && weapon === 1 && !window.__reading && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { recoil = 0.28; if (scanCard) scanCard.close(); buy(); } });
+addEventListener('mousedown', e => { if (controls.isLocked && e.button === 0 && !window.__reading && !(weapon === 1 && e.ctrlKey)) { if (books.tryOpen(new THREE.Vector2(0, 0))) return; fire(); } });
 
 // touch: left zone drag = move, drag elsewhere = look, buttons fire/swap
 const touchMove = { x: 0, y: 0 };
@@ -1039,14 +1042,9 @@ buildGravGun(vm[2]); // orange-glowing gravity gun
 //#elif orsay bilbao uffizi gugg-ny splat tags
 { buildThermos(vm[0]); vm[0].userData.thermos = 1; } // TJ: the paint gun is now a thermos full of soup
 //#endif
-{ // Buy Scanner: dark handheld scanner, red lens, red laser to the crosshair
+{ // #908 Buy Scanner: procedural retail barcode scanner (unlit dark body, red fan beam)
   const g = vm[1];
-  box(0.09, 0.07, 0.3, flat(0x26282c), 0, 0, -0.05, g); box(0.06, 0.15, 0.07, flat(0x1a1b1e), 0, -0.1, 0.07, g);
-  box(0.12, 0.09, 0.05, flat(0x33363b), 0, 0.005, -0.22, g); box(0.07, 0.035, 0.012, new THREE.MeshBasicMaterial({ color: 0xff2a1a }), 0, 0.005, -0.25, g);
-  box(0.05, 0.025, 0.004, new THREE.MeshBasicMaterial({ color: 0x3aff7a }), 0, 0.04, -0.02, g); // little status screen
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.006, 6), new THREE.MeshBasicMaterial({ color: 0xff2010, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-  beam.position.set(0, 0.005, -3.25); g.add(beam); g.userData.beam = beam;
-  swapToolGLB(g, 'scanner', get => { const b = get('beam'); if (!b || !b.material) return false; Object.assign(b.material, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }); b.material.needsUpdate = true; g.userData.beam = b; }); // #199 GLB
+  buildRetailScanner(THREE, g);
 }
 vm.forEach(g => { g.scale.setScalar(0.7); g.rotation.y = 0.1; vmScene.add(g); });
 renderer.autoClear = false;
@@ -1055,11 +1053,11 @@ function drawWeapon() {
   const g = vm[weapon], sw = Math.sin(performance.now() / 160) * Math.min(1, vel.length()) * 0.015;
   g.position.set(0.24 + sw, -0.24 - Math.abs(sw) + recoil * 0.03, -0.62 + recoil * 0.08); g.rotation.x = recoil * 0.25;
   if (weapon === 0) { g.rotation.x = 0; g.rotation.z = 0; thermosPose(g, fling / FLING_TIME); } // thermos: upright, fling on throw
-  if (weapon === 1 && g.userData.beam) { scanFlash = Math.max(0, scanFlash - 0.03); g.userData.beam.material.opacity = 0.4 + 0.15 * Math.random() + scanFlash * 0.45; g.userData.beam.material.color.setHex(scanFlash > 0.3 ? 0x40ff70 : (shopScan && shopScan.beamColor()) || 0xff2010); }
+  if (weapon === 1 && g.userData.beam) { scanFlash = Math.max(0, scanFlash - 0.03); g.userData.beam.material.opacity = 0.45 + 0.12 * Math.random() + scanFlash * 0.35; g.userData.beam.material.color.setHex(g.userData.beamKeepRed ? 0xff2010 : (scanFlash > 0.3 ? 0x40ff70 : (shopScan && shopScan.beamColor()) || 0xff2010)); }
   if (weapon === 2) { g.rotation.x = 0; g.rotation.z = 0; gravPose(g, performance.now() / 1000, !!(grav && grav.held), grav ? grav.kick : 0); }
   if (tools) tools.pose(g, weapon);
 }
-function setWeapon(w) { weapon = w; { const tf = document.getElementById('tfire'), tl = document.getElementById('tlaunch'); if (tf) tf.textContent = w === 2 && grav && grav.held ? 'HANG' : TFIRE[w]; if (tl) tl.hidden = w !== 2; } document.querySelectorAll('#hud .wpn').forEach(b => b.classList.toggle('on', +b.dataset.w === w)); drawWeapon(); }
+function setWeapon(w) { weapon = w; { const tf = document.getElementById('tfire'), tl = document.getElementById('tlaunch'); if (tf) tf.textContent = w === 2 && grav && grav.held ? 'HANG' : TFIRE[w]; if (tl) tl.hidden = w !== 2; } document.querySelectorAll('#hud .wpn').forEach(b => b.classList.toggle('on', +b.dataset.w === w)); drawWeapon(); if (w !== 1 && window.__scan908api) window.__scan908api.close(); }
 
 setWeapon(0); /* museum-cart 2026-10-18 */
 const msgEl = document.getElementById('msg'); let msgT = 0;
@@ -1114,9 +1112,9 @@ function aimHit() {
   return ray.intersectObjects(hitTargets(), false)[0];
 }
 //#if play
-function fire() { /* museum-move hold 2026-10-18 */ if (chaosActive) return; if (tools && tools.owns(weapon)) { tools.down(weapon); return; } if (swarm && swarm.locked) return; if (weapon === 2) { if (grav) grav.primary(); return; } recoil = 1; if (weapon === 0) fling = FLING_TIME; weapon === 0 ? throwSoup() : buy(); }
+function fire() { /* museum-move hold 2026-10-18 */ if (chaosActive) return; if (tools && tools.owns(weapon)) { tools.down(weapon); return; } if (swarm && swarm.locked) return; if (weapon === 2) { if (grav) grav.primary(); return; } if (weapon === 1) { recoil = 0.12; return scanCard && scanCard.info(); } recoil = 1; if (weapon === 0) fling = FLING_TIME; throwSoup(); }
 //#elif orsay bilbao uffizi gugg-ny splat tags
-function fire() { /* museum-move hold 2026-10-18 */ if (chaosActive) return; if (tools && tools.owns(weapon)) { tools.down(weapon); return; } if (swarm && swarm.locked) return; if (weapon === 2) { if (grav) grav.primary(); return; } recoil = weapon === 1 ? 0.28 : 1; /* #851: soft handheld-scanner kick (soup stays 1) */ if (weapon === 0) fling = FLING_TIME; weapon === 0 ? throwPaint() : buy(); }
+function fire() { /* museum-move hold 2026-10-18 */ if (chaosActive) return; if (tools && tools.owns(weapon)) { tools.down(weapon); return; } if (swarm && swarm.locked) return; if (weapon === 2) { if (grav) grav.primary(); return; } if (weapon === 1) { recoil = 0.12; return scanCard && scanCard.info(); } /* #908 click = info; buy is right-click. #851 soup recoil unchanged */ recoil = 1; if (weapon === 0) fling = FLING_TIME; throwPaint(); }
 //#endif
 
 //#if play
@@ -1202,9 +1200,9 @@ function buyPrint(a) { // #235: scanning a floating print preview adds that prin
   say('PRINT ADDED TO CART: ' + d.title);
 }
 window.__buyPrint = a => buyPrint(a); // #270: click / tap on the print copy's label
-function buy() {
-  { const pa = shopScan && shopScan.printAt(hitTargets()); if (pa) return buyPrint(pa); }
-  const hit = aimHit(); if (!hit) { scanBeep(false); return say('AIM AT A PAINTING'); } /* #851: every scan beeps */
+function buy(hit) {
+  if (!hit) { const pa = shopScan && shopScan.printAt(hitTargets()); if (pa) return buyPrint(pa); }
+  hit = hit || aimHit(); if (!hit) { scanBeep(false); return say('AIM AT A PAINTING'); } /* #851: every scan beeps */
   const p = hit.object.userData.p;
   if (p.data.status === 'sold') { scanBeep(false); return say('SOLD: ' + p.data.title); }
   if (p.data.status !== 'available') { scanBeep(false); return say('BY INQUIRY ONLY: ' + p.data.title); }
@@ -1212,6 +1210,12 @@ function buy() {
   cart.push(p.data); renderCart(); showCart();
   say('ADDED TO CART: ' + p.data.title);
 }
+
+const scanCard = createScanCard({
+  camera, controls, getWeapon: () => weapon, aimHit, hitTargets,
+  get shopScan() { return shopScan; }, buy, buyPrint, say, scanBeep,
+  setRecoil: r => { recoil = r; },
+});
 
 // E: open the aimed painting's (or plaque's) page on tjm.art
 const OPEN_DIST = 2.2;
