@@ -114,7 +114,12 @@ export function installGuitarHex(root, T, low, W) {
   const first = () => {
     holos.forEach(h => { h.begin(); h.setMuted(!!(window.game && game.holo && game.holo.muted)); });
     const h = H0();
-    if (h) { h.video.loop = false; if (!h._hexEnded) { h._hexEnded = true; h.video.addEventListener('ended', () => { if (!applying) nextClip(true); }); } }
+    if (h) { h.video.loop = false; if (!h._hexEnded) { h._hexEnded = true; h.video.addEventListener('ended', () => {
+        if (applying) return;
+        const c = cam();
+        const rm = c && W.roomAt(c.position.x, c.position.z);
+        nextClip(!!(rm && rm.id === HEX_ROOM));
+      }); } }
     S.started = true;
   };
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, first, { passive: true }));
@@ -125,7 +130,12 @@ export function installGuitarHex(root, T, low, W) {
     if (!h || h._hexEnded) return;
     h.video.loop = false;
     h._hexEnded = true;
-    h.video.addEventListener('ended', () => { if (!applying) nextClip(true); });
+    h.video.addEventListener('ended', () => {
+        if (applying) return;
+        const c = cam();
+        const rm = c && W.roomAt(c.position.x, c.position.z);
+        nextClip(!!(rm && rm.id === HEX_ROOM));
+      });
   };
 
   let t0 = 0;
