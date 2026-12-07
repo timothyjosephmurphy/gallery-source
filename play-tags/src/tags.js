@@ -37,7 +37,7 @@ import { installFountainIstanbul811 } from './fountainIstanbul811.js'; // #811 f
 import { installSigns818, installStarship818 } from './signs818.js'; // #818
 import { installKino800 } from './kino800.js'; // #800 Kinoteka cinema
 import { installGuitar764 } from './guitarHolo764.js'; // #764 guitar holograms on room plinths
-import { installGuitarHex } from './guitarHoloHex.js'; // guitar holos in open hex-room centres
+import { installGuitarHex } from './guitarHoloHex.js'; // guitar holos in the Mexico room (room-03) centre, cycling all 16 clips
 import { installRoomTitle769 } from './roomTitle769.js'; // #769 title = current room name
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
 export const PAL = { travertine: 0xe3d5bb, stone: 0xcbb89a, terracotta: 0xb8673f, marble: 0xf1ece2, gravel: 0xcdbfa3, path: 0xd9ccb2, box: 0x3f5a2c, water: 0x6f9fae, bronze: 0x8a6a3a };
