@@ -37,6 +37,7 @@ import { installFountainIstanbul811 } from './fountainIstanbul811.js'; // #811 f
 import { installSigns818, installStarship818 } from './signs818.js'; // #818
 import { installKino800 } from './kino800.js'; // #800 Kinoteka cinema
 import { installGuitar764 } from './guitarHolo764.js'; // #764 guitar holograms on room plinths
+import { installGuitarHex } from './guitarHoloHex.js'; // guitar holos in open hex-room centres
 import { installRoomTitle769 } from './roomTitle769.js'; // #769 title = current room name
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
 export const PAL = { travertine: 0xe3d5bb, stone: 0xcbb89a, terracotta: 0xb8673f, marble: 0xf1ece2, gravel: 0xcdbfa3, path: 0xd9ccb2, box: 0x3f5a2c, water: 0x6f9fae, bronze: 0x8a6a3a };
@@ -199,8 +200,9 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
   if ((T.openCourts || []).some(o => (o.booths798 || []).length)) try { window.__market798 = installMarket798(root, T, LOW); } catch (e) { console.warn('[798]', e); } // #798 Paul Murphy festival booths + wire racks
   try { window.__signs818 = installSigns818(root, W, T); window.__starship818 = installStarship818(root, T, LOW); } catch (e) { console.warn('[818]', e); window.__signs818 = { err: String(e) }; } // #818
   try { window.__kino800 = installKino800(root, T, LOW); } catch (e) { console.warn('[800]', e); window.__kino800 = { err: String(e) }; } // #800 Kinoteka + PKiN + film
-  if (new URLSearchParams(location.search).get('holos') !== '1') window.__guitar764 = { off814: true }; else /* #814 (TJ): guitar holograms parked OFF; ?holos=1 re-enables */
+  if (new URLSearchParams(location.search).get('holos') !== '1') window.__guitar764 = { off814: true }; else /* #814 (TJ): the original four guitar holograms stay parked OFF; ?holos=1 re-enables */
   try { window.__guitar764 = installGuitar764(root, T, LOW, W); } catch (e) { console.warn('[764]', e); window.__guitar764 = { err: String(e) }; } // #764 four guitar holograms on floor plinths
+  try { window.__guitarHex = installGuitarHex(root, T, LOW, W); } catch (e) { console.warn('[guitarHex]', e); window.__guitarHex = { err: String(e) }; }
   try { window.__steeples784 = installSteeples784(root, W, T); } catch (e) { console.warn('[784]', e); } // #784 church steeples over the Berlin wall
   try { window.__berlin790 = installBerlinWall790(root, W, T); } catch (e) { console.warn('[790]', e); } // #790 Berlin mural: no frame, wall painted from its edges
   try { window.__court810 = installBerlinCourt810(root, W, T, LOW); } catch (e) { console.warn('[810]', e); window.__court810 = { err: String(e) }; } // #810 Bitcoin Courtyard after the real Berlin court

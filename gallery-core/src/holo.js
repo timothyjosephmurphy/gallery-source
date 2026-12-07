@@ -15,11 +15,12 @@ let glowTex = null;
 function glow() { if (glowTex) return glowTex; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 64);
   r.addColorStop(0, 'rgba(160,240,255,1)'); r.addColorStop(.35, 'rgba(70,200,255,.55)'); r.addColorStop(.8, 'rgba(40,140,255,.15)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return (glowTex = new THREE.CanvasTexture(c)); }
 
-function makeOne(scene, d, low, base) {
+function makeOne(scene, d, low, base, lazy = false) {
   const H = d.h || 1.62, W = H * d.asp;
   const root = new THREE.Group(); root.position.set(d.x, d.y, d.z); scene.add(root);
   const video = document.createElement('video');
-  Object.assign(video, { src: base + d.src, loop: true, muted: true, playsInline: true, crossOrigin: 'anonymous', preload: 'metadata' });
+  Object.assign(video, { loop: true, muted: true, playsInline: true, crossOrigin: 'anonymous', preload: lazy ? 'none' : 'metadata' });
+  if (lazy) video.dataset.src = base + d.src; else video.src = base + d.src;
   video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
   const still = new THREE.TextureLoader().load(base + d.still), vtex = new THREE.VideoTexture(video);
   vtex.colorSpace = still.colorSpace = THREE.SRGBColorSpace;
@@ -36,8 +37,8 @@ function makeOne(scene, d, low, base) {
   return { d, root, video, vtex, still, uni, plane, ring, gain: null, pan: null, pauseAt: 0, playing: false };
 }
 
-export function makeHolos(scene, camera, defs, { low = false, base = '' } = {}) {
-  const H = defs.map(d => makeOne(scene, d, low, base));
+export function makeHolos(scene, camera, defs, { low = false, base = '', lazy = false } = {}) {
+  const H = defs.map(d => makeOne(scene, d, low, base, lazy));
   const NEAR = 1.5, FLOOR = 0.12; // #239 quieter: full volume within 1.5 m, easing to FLOOR at the room's farthest corner
   H.forEach(h => { const b = h.d.b; h.pv = 1; h.far = b ? Math.max(...[[b.minX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.minZ], [b.maxX, b.maxZ]].map(([x, z]) => Math.hypot(x - h.d.x, z - h.d.z))) : 12; });
   const proxGain = (h, d) => { const u = Math.min(1, Math.max(0, (d - NEAR) / (h.far - NEAR))); const e = u * u * (3 - 2 * u); return 1 - (1 - FLOOR) * e; };
@@ -52,7 +53,7 @@ export function makeHolos(scene, camera, defs, { low = false, base = '' } = {}) 
       else h.video.muted = !(started && v && masterOn()); });
     if (master) master.gain.setTargetAtTime(masterOn() ? (window.__tourVO ? 0.25 : 0.7) : 0, ctx.currentTime, 0.08); /* #809: room holos sit under the tour VO, never the reverse */
   }
-  const play = h => { h.pauseAt = 0; if (document.hidden) return; h.video.play().catch(() => {}); };
+  const play = h => { h.pauseAt = 0; if (document.hidden) return; if (lazy && !h.video.getAttribute('src') && h.video.dataset.src) { h.video.src = h.video.dataset.src; h.video.load(); } h.video.play().catch(() => {}); };
   function begin() { // from a user gesture
     if (started) { if (ctx && ctx.state === 'suspended') ctx.resume(); return; } started = true;
     try { ctx = window.__sharedAC = window.__sharedAC || new (window.AudioContext || window.webkitAudioContext)(); /* #809: one AudioContext shared with the tour guide (iOS drops a 2nd context) */ master = ctx.createGain(); master.connect(ctx.destination);
