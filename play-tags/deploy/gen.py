@@ -73,6 +73,10 @@ if os.path.isdir("dist/plaques"):
 for f in (os.listdir("dist/story335") if os.path.isdir("dist/story335") else []):
     files["/story335/" + f] = ["image/webp", base64.b64encode(open("dist/story335/" + f, "rb").read()).decode().translate(SW), 1]
 
+if os.path.isdir("dist/bounty1004"):
+    for f in os.listdir("dist/bounty1004"):
+        files["/bounty1004/" + f] = ["image/webp", base64.b64encode(open("dist/bounty1004/" + f, "rb").read()).decode().translate(SW), 1]
+
 if os.path.isdir("dist/sticker306"):
     for f in os.listdir("dist/sticker306"):
         files["/sticker306/" + f] = [

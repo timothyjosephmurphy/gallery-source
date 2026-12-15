@@ -38,6 +38,7 @@ import { installSigns818, installStarship818 } from './signs818.js'; // #818
 import { installKino800 } from './kino800.js'; // #800 Kinoteka cinema
 import { installGuitar764 } from './guitarHolo764.js'; // #764 guitar holograms on room plinths
 import { installGuitarHex } from './guitarHoloHex.js'; // guitar holos in the Mexico room (room-03) centre, cycling all 16 clips
+import { installBounty1004 } from './bounty1004.js'; // #1004 The Bounty of Satoshi art book on a plinth in room-10
 import { installRoomTitle769 } from './roomTitle769.js'; // #769 title = current room name
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
 export const PAL = { travertine: 0xe3d5bb, stone: 0xcbb89a, terracotta: 0xb8673f, marble: 0xf1ece2, gravel: 0xcdbfa3, path: 0xd9ccb2, box: 0x3f5a2c, water: 0x6f9fae, bronze: 0x8a6a3a };
@@ -378,6 +379,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
     try { installCourtyardStyle({ game, W, root, low: LOW }); } catch (e) { console.warn('[c295]', e); window.__c295 = { err: String(e) }; }
     try { installCourtyard294({ game, W, root, low: LOW }); } catch (e) { console.warn('[c294]', e); window.__c294 = { err: String(e) }; }
     afterPlayable(() => import('./plaqueEnlarge337.js').then(({ installPlaqueEnlarge337 }) => { try { installPlaqueEnlarge337({ game, root }); window.__plaque337Installed = true; } catch (e) { console.warn('[pe337]', e); window.__plaque337 = { err: String(e) }; } }, e => { console.warn('[pe337]', e); window.__plaque337 = { err: String(e) }; })); // #337 deferred
+    try { window.__bounty1004 = installBounty1004({ game, W, root, low: LOW }); } catch (e) { console.warn('[1004]', e); window.__bounty1004 = { err: String(e) }; } // #1004 Bounty of Satoshi book plinth
     // #306/#307 deferred pair: 306 first (307 reads window.__stickerBot306)
     afterPlayable(() => import('./stickerBot306.js').then(({ installStickerBot306 }) => { try { void installStickerBot306; window.__stickerBot306 = { state: 'removed788' }; /* #788 (TJ Oct 27 ~5:15 PM PT): START courtyard pedestal + sticker bot removed */ } catch (e) { console.warn('[sticker306]', e); window.__stickerBot306 = { err: String(e) }; } }, e => { console.warn('[sticker306]', e); window.__stickerBot306 = { err: String(e) }; })
       .then(() => import('./stickerWalls307.js')).then(({ installStickerWalls307 }) => { try { installStickerWalls307({ game, W, root }); } catch (e) { console.warn('[sticker307]', e); window.__stickerWalls307 = { err: String(e) }; } }).catch(e => { console.warn('[sticker307]', e); window.__stickerWalls307 = { err: String(e) }; })); // deferred
