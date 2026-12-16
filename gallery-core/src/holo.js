@@ -25,12 +25,12 @@ function makeOne(scene, d, low, base, lazy = false) {
   const still = new THREE.TextureLoader().load(base + d.still), vtex = new THREE.VideoTexture(video);
   vtex.colorSpace = still.colorSpace = THREE.SRGBColorSpace;
   const uni = { map: { value: still }, t: { value: 0 }, flick: { value: 1 } };
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShaderMaterial({ uniforms: uni, vertexShader: VS, fragmentShader: FS, transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide }));
   plane.position.y = 0.06 + H / 2; plane.renderOrder = 5; root.add(plane);
   const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false };
   const disc = new THREE.Mesh(new THREE.CircleGeometry(0.95, 48), new THREE.MeshBasicMaterial({ map: glow(), ...add })); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.012; root.add(disc);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 64), new THREE.MeshBasicMaterial({ color: 0x66ddff, ...add, opacity: .8 })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.015; root.add(ring);
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.6, H + 0.2, 40, 1, true), new THREE.ShaderMaterial({ ...add, side: THREE.DoubleSide, uniforms: uni, vertexShader: VS,
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.6, H + 0.2, 40, 1, true), new THREE.ShaderMaterial({ ...add, opacity: 0.3, side: THREE.DoubleSide, uniforms: uni, vertexShader: VS,
     fragmentShader: 'varying vec2 vUv; uniform float flick; void main(){ gl_FragColor = vec4(vec3(.25,.7,1.)*.11*(1.-vUv.y)*flick, 1.); }' }));
   cone.position.y = (H + 0.2) / 2; root.add(cone);
   if (!low) { const l = new THREE.PointLight(0x66ccff, 2.5, 5, 2); l.position.y = 0.4; root.add(l); }

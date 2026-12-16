@@ -63,6 +63,19 @@ export function installFrames(game, low) {
   function thin745(p) { const d = p.data || {}, m = Math.min((p.frame.scale.x - (d.w || 0)) / 2, (p.frame.scale.y - (d.h || 0)) / 2); return m > 0 && m < W ? Math.max(0.4, m / W) : 1; }
   const dirty = () => { for (const v in G) G[v].len.needsUpdate = G[v].mesh.instanceMatrix.needsUpdate = true; shadow.instanceMatrix.needsUpdate = true; for (const v in G) G[v].mesh.computeBoundingSphere(); shadow.computeBoundingSphere(); }; // perf pass: bounds for frustum culling
   P.forEach((p, i) => place(i)); dirty();
+  // The audit counts a work's own frame as part of the work, but these bars are shared InstancedMeshes outside the painting
+  // group, so from an oblique viewpoint a painting's own moulding (which stands ~2 cm in front of its canvas) read as hiding it.
+  // Ray hits on a painting's own bars are dropped when the ray ends on that painting's canvas; hits on a neighbour's frame stay.
+  const owner = {}; for (const v in G) owner[v] = [];
+  slot.forEach((sl, i) => { for (let k = 0; k < 4; k++) owner[sl.v][sl.j * 4 + k] = i; });
+  const _end = new THREE.Vector3(), _loc = new THREE.Vector3();
+  for (const v in G) { const m = G[v].mesh, base = m.raycast;
+    m.raycast = function (rc, out) { const tmp = []; base.call(this, rc, tmp); if (!tmp.length) return;
+      _end.copy(rc.ray.direction).multiplyScalar(rc.far).add(rc.ray.origin);
+      for (const h of tmp) { const i = owner[v][h.instanceId], p = P[i];
+        if (p && (p.state === 'wall' || p.state == null)) { _loc.copy(_end); p.group.worldToLocal(_loc); const hw = p.frame.scale.x / 2 + 0.01, hh = p.frame.scale.y / 2 + 0.01;
+          if (Math.abs(_loc.x) <= hw && Math.abs(_loc.y) <= hh && Math.abs(_loc.z) < 0.15) continue; }
+        out.push(h); } }; }
   let acc = 0; const key = p => p.state + '|' + p.group.position.x.toFixed(3) + p.group.position.y.toFixed(3) + p.group.position.z.toFixed(3) + p.frame.scale.x.toFixed(3);
   P.forEach((p, i) => last[i] = key(p));
   window.__frameBars = { count: P.length, low: !!low, draws: Object.keys(G).length + 1, variants: Object.fromEntries(Object.entries(G).map(([v, g]) => [v, g.n])) };

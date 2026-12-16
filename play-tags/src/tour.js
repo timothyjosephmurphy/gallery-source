@@ -256,12 +256,12 @@ export function installTour(game) {
       if (now - S.vPausedAt > 2500) { S.videoFail = true; S.wallFrom = now - t * 1000 / RATE; S.vLog.push('wallclock@' + t.toFixed(1)); } } else S.vPausedAt = 0; }
   const welcomeTap = () => { if (S.phase !== 'welcome') return; if (S.vMute && !muted()) { S.vMute = false; video.muted = false; S.vLog.push('unmute-tap'); } if (video.paused && !video.ended) { if (S.videoFail && S.wallFrom) { try { video.currentTime = Math.min(WELCOME_END_S, (performance.now() - S.wallFrom) / 1000 * RATE); } catch (e) {} } video.play().then(() => { S.videoFail = false; S.wallFrom = 0; }).catch(() => {}); } };
   ['pointerup', 'touchend', 'keydown'].forEach(n => addEventListener(n, welcomeTap, { capture: true, passive: true }));
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && S.phase === 'welcome' && !touch) toOffer(true); }); // #348: Esc that only drops the lock = skip, never a PAUSED screen mid-welcome
+  document.addEventListener('pointerlockchange', () => { if (window.__bountyViewer && (__bountyViewer.open || performance.now() - (__bountyViewer.escAt || -1e9) < 50)) return; if (!document.pointerLockElement && S.phase === 'welcome' && !touch) toOffer(true); }); // the book viewer releases the lock on purpose // #348: Esc that only drops the lock = skip, never a PAUSED screen mid-welcome
   skip.addEventListener('click', e => { e.preventDefault(); toOffer(true); });
   offer.querySelector('#tourGo').addEventListener('click', e => { e.preventDefault(); startTour(); });
   offer.querySelector('#tourWalk').addEventListener('click', e => { e.preventDefault(); walkAround(); });
   ring.querySelector('#tourExit').addEventListener('click', e => { e.preventDefault(); if (S.phase === 'tour') finish(true); });
-  addEventListener('keydown', e => { if (e.code !== 'Escape') return; if (S.phase === 'tour') { e.stopPropagation(); finish(true); } else if (S.phase === 'welcome') { e.stopPropagation(); toOffer(true); } }, true);
+  addEventListener('keydown', e => { if (e.code !== 'Escape' || (window.__bountyViewer && (__bountyViewer.open || performance.now() - (__bountyViewer.escAt || -1e9) < 50))) return; if (S.phase === 'tour') { e.stopPropagation(); finish(true); } else if (S.phase === 'welcome') { e.stopPropagation(); toOffer(true); } }, true);
   // tapping (or clicking) the bot during the offer starts the tour
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   const onBot = (x, y) => { const D = drone(); if (!D) return false; { const v = D.root.position.clone(); v.y += 0.05; v.project(camera); if (v.z < 1 && Math.hypot((v.x + 1) / 2 * innerWidth - x, (1 - v.y) / 2 * innerHeight - y) < 56) return true; } /* #289: the duck is small, so a tap near it counts */ ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.far = 20; return ray.intersectObject(D.root, true).length > 0; };

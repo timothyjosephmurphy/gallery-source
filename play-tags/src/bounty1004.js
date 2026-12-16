@@ -1,8 +1,9 @@
 // #1004 (TJ Dec 15 2026): "The Bounty of Satoshi" art book, closed hardcover at true size (20.8 x 27.2 x 2.3 cm), leaning on a small
 // stand on a plinth at the centre of room-10 (Bitcoiners; next to the Bounty of Satoshi room). No plaque (plaques stay on hold).
-// Textures come from the book's own cover wrap (public/bounty1004/). Click / tap opens the book page, but only once that page answers 200,
+// Textures come from the book's own cover wrap (public/bounty1004/). Click / tap / E opens a page-turning viewer (bountyViewer.js); inside the viewer, shown only once that page answers 200,
 // so a dead link can never appear. No lights are added; the printed faces use unlit materials so the cover colours read true.
 import * as THREE from 'three';
+import { createBountyViewer } from './bountyViewer.js'; // page-turning viewer (2D overlay)
 export const BOUNTY_ROOM = 'room-10';
 export const BOUNTY_LINK = 'https://tjm.art/products/bounty-of-satoshi/';
 const CM = 0.01, BW = 20.8 * CM, BH = 27.2 * CM, BT = 2.3 * CM, BOARD = 0.35 * CM, INSET = 0.3 * CM;
@@ -57,11 +58,18 @@ export function installBounty1004({ game, W, root, low }) {
   const checkLink = async () => { try { let r = await fetch(BOUNTY_LINK, { method: 'HEAD', cache: 'no-store' }); if (r.status === 405) r = await fetch(BOUNTY_LINK, { method: 'GET', cache: 'no-store' }); st.link = r.ok && r.status === 200; st.linkStatus = r.status; } catch (e) { st.link = false; st.linkErr = String(e); } st.linkChecked = true; };
   if (/(^|\.)tjm\.art$/.test(location.hostname) || window.__bountyTest) setTimeout(checkLink, 4000); else st.linkSkip = 'other-origin'; // the check is same-origin, so preview hosts never log a CORS error
   const ray = new THREE.Raycaster(), v = new THREE.Vector2(); let down = null;
+  const viewer = createBountyViewer({ game, linkState: () => !!st.link, linkUrl: BOUNTY_LINK });
+  st.viewer = viewer;
   const hit = (cxn, cyn) => { v.set(cxn, cyn); ray.setFromCamera(v, game.camera); ray.far = 4.5; return ray.intersectObject(g, true).length > 0; };
-  const hint = document.createElement('div'); hint.style.cssText = 'position:fixed;left:50%;bottom:22%;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:rgba(0,0,0,.55);color:#f3e9d2;font:14px/1.3 system-ui,sans-serif;pointer-events:none;display:none;z-index:9;white-space:nowrap'; hint.textContent = 'The Bounty of Satoshi \u00b7 click to open the book page'; document.body.appendChild(hint);
+  const touch = matchMedia('(pointer:coarse)').matches;
+  const hint = document.createElement('div'); hint.style.cssText = 'position:fixed;left:50%;bottom:22%;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:rgba(0,0,0,.55);color:#f3e9d2;font:14px/1.3 system-ui,sans-serif;pointer-events:none;display:none;z-index:9;white-space:nowrap'; hint.textContent = 'The Bounty of Satoshi \u00b7 ' + (touch ? 'tap' : 'click or press E') + ' to open the book'; document.body.appendChild(hint);
+  const near = () => Math.hypot(game.camera.position.x - cx, game.camera.position.z - cz) < 5;
+  const openBook = () => { st.opened = (st.opened || 0) + 1; hint.style.display = 'none'; viewer.open(); };
   addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; }, true);
-  addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 12 || game.freeze || window.__reading || !st.link) return; down = null;
-    const lock = !!document.pointerLockElement; if (hit(lock ? 0 : e.clientX / innerWidth * 2 - 1, lock ? 0 : -(e.clientY / innerHeight) * 2 + 1)) { st.opened = (st.opened || 0) + 1; window.open(BOUNTY_LINK, '_blank', 'noopener'); } }, true);
-  setInterval(() => { const show = st.link && !!document.pointerLockElement && !game.freeze && !window.__reading && Math.hypot(game.camera.position.x - cx, game.camera.position.z - cz) < 5 && hit(0, 0); hint.style.display = show ? 'block' : 'none'; }, 250);
+  addEventListener('pointerup', e => { if (viewer.isOpen()) { down = null; return; } if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 12 || game.freeze || window.__reading) return; down = null;
+    const lock = !!document.pointerLockElement; if (near() && hit(lock ? 0 : e.clientX / innerWidth * 2 - 1, lock ? 0 : -(e.clientY / innerHeight) * 2 + 1)) openBook(); }, true);
+  addEventListener('keydown', e => { if (e.code !== 'KeyE' || e.repeat || viewer.isOpen() || game.freeze || window.__reading) return;
+    if (near() && hit(0, 0)) { e.stopImmediatePropagation(); openBook(); } }, true);
+  setInterval(() => { const show = !viewer.isOpen() && (touch || !!document.pointerLockElement) && !game.freeze && !window.__reading && near() && hit(0, 0); hint.style.display = show ? 'block' : 'none'; }, 250);
   return st;
 }

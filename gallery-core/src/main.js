@@ -496,6 +496,7 @@ window.__dungeonGate = { pos: DUN.pos, n: DUN.n, url: DUN.url, go: goDungeon, ge
 TAGS.buildGates(gateMat, signMesh); // museum gates + concert hall (coming soon) on the pavilion core wall
 //#endif
 let leaving = false;
+let offerPrev = null; // camera x,z on the previous frame, for the offer-panel checkout check
 function saveState() { try { sessionStorage.setItem('tjmPlayState', JSON.stringify({ pos: camera.position.toArray(), quat: camera.quaternion.toArray(), weapon, cart: cart.map(c => c.slug), swarmCount, at: Date.now() })); } catch (e) {} }
 function goCheckout(reason = 'checkout requested') {
   if (leaving) return; leaving = true; console.info('[jump] checkout:', reason);
@@ -1583,6 +1584,17 @@ function loop() {
   if (!fall && !ride) camera.position.y = EYE + floorH(camera.position.x, camera.position.z) + (move ? move.bob() : Math.abs(Math.sin(now / 120)) * Math.min(0.06, vel.length() * 0.02)); // head bob
 //#endif
   }
+//#if tags
+  // The welcome hands over to the offer panel (CONTROLS / Tour / Walk around), which pauses movement, so the walk-in checks above
+  // are skipped while it is up. A visitor cannot move then, but if the camera is placed inside the checkout bubble while the offer
+  // waits (only a placement moves it), that is still walking into the checkout: count it. Only when the camera moved since the last
+  // frame, so standing still on the panel never jumps; tour glides and reading pauses stay excluded.
+  if (((window.game && window.game.freeze) || window.__reading) && window.__tour && window.__tour.phase === 'offer' && !(window.__bountyViewer && window.__bountyViewer.open)) {
+    const moved = offerPrev && Math.hypot(camera.position.x - offerPrev[0], camera.position.z - offerPrev[1]) > 1e-4;
+    if (moved && CHK.bubble && Math.hypot(camera.position.x - CHK.pos.x, camera.position.z - CHK.pos.z) < CHK.bubble.trig && !chaosActive) goCheckout('touched the checkout bubble');
+  }
+  offerPrev = [camera.position.x, camera.position.z];
+//#endif
   books.update(dt);
 //#if tags
   TAGS.update(dt, camera, { say }); // Neural Dance canvas, fountain jets, minimap, museum gates
