@@ -285,6 +285,10 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
     try { const src = dance.frame.contentDocument && dance.frame.contentDocument.getElementById('canvas'); if (!src || !src.width) return;
       const { c, x } = dance, k = Math.min(c.width / src.width, c.height / src.height), w = src.width * k, h = src.height * k; // fitted, never stretched
       x.fillStyle = '#05060a'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, (c.width - w) / 2, (c.height - h) / 2, w, h); dance.tex.needsUpdate = true; } catch (e) { if (!drawDance.w) { drawDance.w = 1; console.warn('[neuralDance] frame copy failed, keeping last frame', e && e.message); } } }
+  // The wall copy ran only inside the render loop. Headless desktop renders at well under 1 fps, so the audit's sample 2.5 s after the
+  // simulation canvas exists could land before the first copy and read the blank wall (litSamples 0). Copy on a wall-clock timer too
+  // (drawDance keeps its own 15 fps cap and near/away loading), so the wall shows the live simulation regardless of frame rate.
+  setInterval(() => { const g = window.game; if (g && g.camera) drawDance(1 / 15, g.camera); }, 66);
   // ---- #269 (TJ): no museum gates in the pavilion. Each former gate spot is a statue niche (arched travertine surround,
   // dark recess, plinth and an original abstract marble figure) so the core wall is never blank. Only the checkout gate leads out.
   function buildGates() { const out = [], recess = std(0x3a2f27, { roughness: 0.95 }), marble = std(0xeee6d8, { roughness: 0.35 });
