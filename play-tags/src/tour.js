@@ -209,7 +209,7 @@ export function installTour(game) {
     const pts = [from, ...path.map(q => V(q.x, 0, q.z)), f.stand]; let L = 0; const acc = [0]; for (let i = 1; i < pts.length; i++) { L += pts[i].distanceTo(pts[i - 1]); acc.push(L); }
     S.ftow = { pts, acc, L, s: 0, speed: Math.min(6, Math.max(1.2, L / Math.max(0.8, Math.min(2.2, left * 0.4)))) * RATE }; S.focus = f; }
   // ---- UI state
-  const freeze = on => { game.freeze = on; window.__reading = on; window.__tourOn = on; };
+  const freeze = on => { game.freeze = on; window.__reading = on || !!(game.books && game.books.reading); window.__tourOn = on; }; // a lectern book being read keeps the view at the book
   const tick = () => { const gone = TOTAL - (S.done + (S.clip && S.clip.type !== 'offer' ? Math.min(S.clip.duration_s, clipTime()) : 0)), k = Math.max(0, gone) / TOTAL;
     arc.setAttribute('stroke-dashoffset', String(157.08 * (1 - k))); const s = Math.max(0, Math.ceil(gone)); left.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   function begin() { if (S.phase !== 'wait') return; S.phase = 'welcome'; S.t0 = performance.now(); spatialInit(); freeze(false); window.__tourOn = true; try { sessionStorage.setItem('tjmTourSeen', '1'); } catch (e) {} // #348: look (and walk) stay free while the welcome hologram plays; pointer lock is kept, Skip = Esc or click

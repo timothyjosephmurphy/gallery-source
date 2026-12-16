@@ -1,9 +1,10 @@
 // #1004 (TJ Dec 15 2026): "The Bounty of Satoshi" art book, closed hardcover at true size (20.8 x 27.2 x 2.3 cm), leaning on a small
 // stand on a plinth at the centre of room-10 (Bitcoiners; next to the Bounty of Satoshi room). No plaque (plaques stay on hold).
-// Textures come from the book's own cover wrap (public/bounty1004/). Click / tap / E opens a page-turning viewer (bountyViewer.js); inside the viewer, shown only once that page answers 200,
-// so a dead link can never appear. No lights are added; the printed faces use unlit materials so the cover colours read true.
+// Textures come from the book's own cover wrap (public/bounty1004/). Click / tap / E opens it with the same in-world lectern-book interface as the other gallery books (gallery-core books.js):
+// the camera moves up to the book, the cover swings open and pages turn in place, Myst-style, at the book's true size.
+// The book's own bar has the product link, shown only once that page answers 200, so a dead link can never appear. No lights are added; the printed faces use unlit materials so the cover colours read true.
 import * as THREE from 'three';
-import { createBountyViewer } from './bountyViewer.js'; // page-turning viewer (2D overlay)
+import { BOUNTY_PAGES, bountyPageFile } from './bountyPages.js'; // the page list (all 79 pages)
 export const BOUNTY_ROOM = 'room-10';
 export const BOUNTY_LINK = 'https://tjm.art/products/bounty-of-satoshi/';
 const CM = 0.01, BW = 20.8 * CM, BH = 27.2 * CM, BT = 2.3 * CM, BOARD = 0.35 * CM, INSET = 0.3 * CM;
@@ -55,21 +56,39 @@ export function installBounty1004({ game, W, root, low }) {
   if (game.tags && game.tags.addCollider) game.tags.addCollider({ kind: 'bounty1004', x: cx, z: cz, r: 0.45 });
 
   // ---- link: only once the page answers 200 (so there is never a dead link)
-  const checkLink = async () => { try { let r = await fetch(BOUNTY_LINK, { method: 'HEAD', cache: 'no-store' }); if (r.status === 405) r = await fetch(BOUNTY_LINK, { method: 'GET', cache: 'no-store' }); st.link = r.ok && r.status === 200; st.linkStatus = r.status; } catch (e) { st.link = false; st.linkErr = String(e); } st.linkChecked = true; };
+  const checkLink = async () => { try { let r = await fetch(BOUNTY_LINK, { method: 'HEAD', cache: 'no-store' }); if (r.status === 405) r = await fetch(BOUNTY_LINK, { method: 'GET', cache: 'no-store' }); st.link = r.ok && r.status === 200; st.linkStatus = r.status; } catch (e) { st.link = false; st.linkErr = String(e); } st.linkChecked = true; if (st.link) { const a = document.querySelector('#bookui .bk-link'); if (a && game.books && game.books.state.book === 'bounty') a.hidden = false; } };
   if (/(^|\.)tjm\.art$/.test(location.hostname) || window.__bountyTest) setTimeout(checkLink, 4000); else st.linkSkip = 'other-origin'; // the check is same-origin, so preview hosts never log a CORS error
-  const ray = new THREE.Raycaster(), v = new THREE.Vector2(); let down = null;
-  const viewer = createBountyViewer({ game, linkState: () => !!st.link, linkUrl: BOUNTY_LINK });
-  st.viewer = viewer;
-  const hit = (cxn, cyn) => { v.set(cxn, cyn); ray.setFromCamera(v, game.camera); ray.far = 4.5; return ray.intersectObject(g, true).length > 0; };
-  const touch = matchMedia('(pointer:coarse)').matches;
-  const hint = document.createElement('div'); hint.style.cssText = 'position:fixed;left:50%;bottom:22%;transform:translateX(-50%);padding:6px 14px;border-radius:14px;background:rgba(0,0,0,.55);color:#f3e9d2;font:14px/1.3 system-ui,sans-serif;pointer-events:none;display:none;z-index:9;white-space:nowrap'; hint.textContent = 'The Bounty of Satoshi \u00b7 ' + (touch ? 'tap' : 'click or press E') + ' to open the book'; document.body.appendChild(hint);
+
+  // ---- the other books' interface (gallery-core/src/books.js), registered for this plinth
+  const PAGE_BASE = import.meta.env.BASE_URL;
+  const pageOf = n => PAGE_BASE + bountyPageFile(BOUNTY_PAGES[n - 1]);
+  const lean = Math.PI / 2 - TILT; // desk tilt that leans the open book back exactly like the closed one
+  const centre = [0.02 + (BH / 2) * Math.cos(TILT) + (-BT / 2) * Math.sin(TILT), 0.0475 + (BH / 2) * Math.sin(-TILT) + (-BT / 2) * Math.cos(TILT)]; // closed book centre in the stand frame (y, z)
+  const zc = centre[1] - 0.033 * Math.sin(TILT), yc = top + centre[0] + 0.033 * Math.cos(TILT); // desk origin, one page-plane offset behind the cover
+  const closed = [fb, bb, pb, sp];
+  const d = { id: 'bounty', room: BOUNTY_ROOM, x: cx, z: cz, yaw, title: 'The Bounty of Satoshi', url: BOUNTY_LINK, linkVisible: () => !!st.link,
+    pages: BOUNTY_PAGES.length, aspect: BW / BH, ph: BH, cover: 'bounty1004/front.webp', stand: { pos: [0, yc, zc], tilt: lean,
+      onOpen: on => { for (const m of closed) m.visible = !on; } },
+    pageUrl: n => pageOf(n), ownsUrl: u => u.includes('bounty1004/pages/') };
+  let rec = null;
+  const reg = () => { if (rec || !(game.books && game.books.addBook)) return; rec = game.books.addBook(d); st.registered = true;
+    // closed, the reading book is hidden; its cover and page block still take clicks (Mesh.raycast ignores visibility), like the lectern books
+    rec.hit.length = 0; for (const m of closed) { m.userData.book = rec; rec.hit.push(m); }
+    rec.coverPivot.children.forEach(m => { m.userData.book = rec; rec.hit.push(m); }); };
+  reg(); if (!rec) { const t = setInterval(() => { reg(); if (rec) clearInterval(t); }, 200); setTimeout(() => clearInterval(t), 20000); }
+
   const near = () => Math.hypot(game.camera.position.x - cx, game.camera.position.z - cz) < 5;
-  const openBook = () => { st.opened = (st.opened || 0) + 1; hint.style.display = 'none'; viewer.open(); };
+  const ray = new THREE.Raycaster(), v = new THREE.Vector2();
+  const hit = (cxn, cyn) => { v.set(cxn, cyn); ray.setFromCamera(v, game.camera); ray.far = 4.5; return ray.intersectObject(g, true).filter(h => h.object.visible).length > 0; };
+  const openBook = () => { reg(); if (!rec || game.books.reading) return; st.opened = (st.opened || 0) + 1; game.books.open(rec); };
+  // E / click while pointer-locked / tap are handled by main.js through books.tryOpen (the closed book is in its hit list).
+  // A click without pointer lock is not, so handle that one here, the same way.
+  let down = null;
   addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; }, true);
-  addEventListener('pointerup', e => { if (viewer.isOpen()) { down = null; return; } if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 12 || game.freeze || window.__reading) return; down = null;
-    const lock = !!document.pointerLockElement; if (near() && hit(lock ? 0 : e.clientX / innerWidth * 2 - 1, lock ? 0 : -(e.clientY / innerHeight) * 2 + 1)) openBook(); }, true);
-  addEventListener('keydown', e => { if (e.code !== 'KeyE' || e.repeat || viewer.isOpen() || game.freeze || window.__reading) return;
-    if (near() && hit(0, 0)) { e.stopImmediatePropagation(); openBook(); } }, true);
-  setInterval(() => { const show = !viewer.isOpen() && (touch || !!document.pointerLockElement) && !game.freeze && !window.__reading && near() && hit(0, 0); hint.style.display = show ? 'block' : 'none'; }, 250);
+  addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 12) { down = null; return; } down = null;
+    if (document.pointerLockElement || game.freeze || window.__reading || (e.target.closest && e.target.closest('#bookui,#soundbtn,#homebtn,#hud,button,a'))) return;
+    const r = game.renderer && game.renderer.domElement; if (r && e.target !== r) return;
+    if (near() && hit(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)) openBook(); }, true);
+  st.open = openBook;
   return st;
 }
