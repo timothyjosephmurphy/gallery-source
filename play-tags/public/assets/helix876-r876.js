@@ -9,9 +9,7 @@
   const ROOM = { id: 'room-08', x: -12.375, z: -7.145, r: 8.25, yaw: -Math.PI / 6 };
   const URL = '/play/assets/helix875-r875.glb';
   const S = { loaded: false, loading: false, room: ROOM.id, scaleM: { w: 1.7, h: 3.339, d: 1.7, helix: 0.46 }, errs: 0, draw: 0, colliders: 0 };
-  window.__helix876 = window.__helix875 = S; S.daisR = 0.85; S.version = 876;
-  // the real spotlight (desktop) joins the scene at boot, not on entering H8, so the lights hash is fixed before the gallery settles
-  const early = setInterval(() => { const g = window.game; if (g && g.renderer && g.scene && g.THREE) { clearInterval(early); try { earlySpot(g); } catch (e) { S.errs++; S.err = String(e); } } }, 100);
+  window.__helix876 = window.__helix875 = S; S.daisR = 0.85; S.version = 1031; S.mode = 'proj4'; S.shadowSides = 4;
 
   function near(cam) {
     if (!cam) return false;
@@ -70,90 +68,160 @@
     if (!S.watch) { S.watch = setInterval(() => { const g = window.game; setH8Fx(!!(g && g.camera && (near(g.camera) || S.forceSpin))); }, 400); }
   }
 
-  // ---- 876 lighting. Never touches renderer.shadowMap.enabled and never flags scene materials for recompile.
-  // Shadows on (desktop / medium+): one real SpotLight lives in the scene from boot (added as soon as window.game exists, intensity 0
-  // outside H8), so entering / leaving H8 never changes the lights hash -> zero shader recompiles. Its shadow map refreshes at ~15 Hz while
-  // the helix turns in H8 (2 RPM = 12 deg/s, so 15 Hz is visually continuous) and not at all elsewhere.
-  // Shadows off (iPhone / low tier, or main's auto-quality switches shadows off mid-session): the helix + rungs alone are drawn from the
-  // light's point of view into a small mask texture at ~15 Hz and projected onto the H8 floor and the dais top, together with a soft warm
-  // light-pool decal shaped by the same spot cone, so phones get the same overhead-spotlight look with no lights added.
+  // ---- #1031 4-sided offscreen shadow projection.
+  // Never touches renderer.shadowMap.enabled, adds zero scene lights, and never flags scene materials for recompile.
+  // Four orthogonal virtual spotlights (90 deg apart, starting from the original 210 deg axis) render the helix + rungs alone
+  // into 4 quadrants of a single offscreen WebGLRenderTarget at ~15 Hz while in or near H8, and project them onto the H8 floor
+  // and dais top in one unified pass using max() union so all 4 shadows stay crisp, dark, and legible without washing out.
   const LP = { nx: -Math.sqrt(3) / 2, nz: -0.5, off: 3.0, hy: 4.0, angle: 0.52, penumbra: 0.12 };
-  function spotPose() { const lx = ROOM.x - LP.nx * LP.off, lz = ROOM.z - LP.nz * LP.off; return { lx, lz, tx: ROOM.x + LP.nx * 0.3, tz: ROOM.z + LP.nz * 0.3 }; }
-  function earlySpot(game) {
-    if (S.light || !game || !game.renderer || !game.THREE || !game.scene) return;
-    const T = game.THREE, r = game.renderer;
-    S.lightRes = (game.tier === 'low' || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)) ? 1024 : 2048;
-    if (!r.shadowMap.enabled) { S.mode = 'proj'; return; } // phones / low tier: no light at all (projected mask + light pool instead)
-    const P = spotPose(), res = S.lightRes;
-    const L = new T.SpotLight(0xfff6e8, 0, 12, LP.angle, LP.penumbra, 2);
-    L.name = 'helix876-spot'; L.position.set(P.lx, LP.hy, P.lz); L.target.position.set(P.tx, 0.15, P.tz);
-    L.castShadow = true; L.shadow.mapSize.set(res, res); L.shadow.bias = -0.0004; L.shadow.normalBias = 0.025; L.shadow.radius = res >= 2048 ? 2 : 1;
-    L.shadow.camera.near = 1.6; L.shadow.camera.far = 7.5; L.shadow.autoUpdate = false; L.shadow.needsUpdate = false;
-    game.scene.add(L); game.scene.add(L.target); L.updateMatrixWorld(); L.target.updateMatrixWorld();
-    S.light = L; S.mode = 'real'; S.spotAddedAt = Math.round(performance.now());
+  const DIRS = [
+    { nx: LP.nx,  nz: LP.nz  },
+    { nx: -LP.nz, nz: LP.nx  },
+    { nx: -LP.nx, nz: -LP.nz },
+    { nx: LP.nz,  nz: -LP.nx }
+  ];
+  const FLOOR_R = 5.4;
+  function spotPose(d) {
+    const lx = ROOM.x - d.nx * LP.off, lz = ROOM.z - d.nz * LP.off;
+    return { lx, lz, tx: ROOM.x + d.nx * 0.3, tz: ROOM.z + d.nz * 0.3 };
   }
   function light(game, G, inn, rg, pod) {
     const T = game.THREE;
-    if (inn) { inn.castShadow = true; inn.receiveShadow = true; if (inn.material) inn.material.shadowSide = T.DoubleSide; }
-    if (rg) { rg.castShadow = true; rg.receiveShadow = true; if (rg.material) rg.material.shadowSide = T.DoubleSide; }
+    if (inn) { inn.castShadow = false; inn.receiveShadow = true; }
+    if (rg) { rg.castShadow = false; rg.receiveShadow = true; }
     if (pod) { pod.castShadow = false; pod.receiveShadow = true; }
-    earlySpot(game);
-    // ShadowMaterial disc just above the room floor so letter cutouts read clearly under the courtyard sun (real-shadow mode only)
-    const disc = new T.Mesh(new T.CircleGeometry(4.6, 48), new T.ShadowMaterial({ opacity: 0.5, depthWrite: false }));
-    disc.name = 'helix876-shadowFloor'; disc.rotation.x = -Math.PI / 2; disc.position.set(0, 0.01, 0);
-    disc.receiveShadow = true; disc.castShadow = false; disc.renderOrder = 1; disc.userData.noRay = disc.userData.decor = disc.userData.noGrab = true;
-    disc.material.polygonOffset = true; disc.material.polygonOffsetFactor = -1; disc.material.polygonOffsetUnits = -1; disc.visible = false;
-    G.add(disc); S.shadowFloor = disc;
     let podTop = 0.15; if (pod) { G.updateMatrixWorld(true); podTop = new T.Box3().setFromObject(pod).max.y - G.position.y; }
     S.podTop = podTop;
     projSetup(game, G, [inn, rg].filter(Boolean), podTop);
   }
   function projSetup(game, G, casters, podTop) {
-    const T = game.THREE, res = 1024, P0 = spotPose();
-    const rt = new T.WebGLRenderTarget(res, res, { depthBuffer: true, generateMipmaps: false });
-    const cam = new T.PerspectiveCamera(2 * LP.angle * 180 / Math.PI, 1, 1.6, 9);
-    cam.position.set(P0.lx, LP.hy, P0.lz); cam.lookAt(P0.tx, 0.15, P0.tz); cam.updateMatrixWorld();
+    const T = game.THREE;
+    const isLow = (game.tier === 'low' || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches));
+    const cellRes = isLow ? 512 : 1024;
+    const atlasRes = cellRes * 2;
+    S.lightRes = cellRes;
+    S.atlasRes = atlasRes;
+    const rt = new T.WebGLRenderTarget(atlasRes, atlasRes, { depthBuffer: true, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+    const cams = [], vps = [];
+    for (let i = 0; i < 4; i++) {
+      const P0 = spotPose(DIRS[i]);
+      const cam = new T.PerspectiveCamera(2 * LP.angle * 180 / Math.PI, 1, 1.6, 9);
+      cam.position.set(P0.lx, LP.hy, P0.lz);
+      cam.lookAt(P0.tx, 0.15, P0.tz);
+      cam.updateMatrixWorld();
+      cams.push(cam);
+      vps.push(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    }
     const white = new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide });
-    const U = { tMask: { value: rt.texture }, uVP: { value: new T.Matrix4() }, uOp: { value: 0.55 }, uPool: { value: 0.0 }, uPx: { value: 1 / res }, uPen: { value: LP.penumbra } };
-    U.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    const VS = 'uniform mat4 uVP; varying vec4 vP; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vP = uVP*w; gl_Position = projectionMatrix*viewMatrix*w; }';
-    const FS_COMMON = 'uniform sampler2D tMask; uniform float uOp; uniform float uPool; uniform float uPx; uniform float uPen; varying vec4 vP;' +
-      'float msk(vec2 c){ float m = texture2D(tMask,c).r*0.4; m += (texture2D(tMask,c+vec2(uPx,0.0)).r + texture2D(tMask,c-vec2(uPx,0.0)).r + texture2D(tMask,c+vec2(0.0,uPx)).r + texture2D(tMask,c-vec2(0.0,uPx)).r)*0.15; return m; }';
-    // shadow: black, alpha = mask * opacity, faded at the cone edge
-    const FS_SH = FS_COMMON + 'void main(){ if(vP.w<=0.0) discard; vec3 c = vP.xyz/vP.w*0.5+0.5; if(c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0) discard; float r = length(c.xy-0.5)*2.0; float a = msk(c.xy)*smoothstep(1.0,1.0-uPen*2.5,r); if(a<0.01) discard; gl_FragColor = vec4(0.0,0.0,0.0,a*uOp); }';
-    // light pool: warm additive glow inside the spot cone, darkened where the helix blocks it
-    const FS_POOL = FS_COMMON + 'void main(){ if(vP.w<=0.0) discard; vec3 c = vP.xyz/vP.w*0.5+0.5; float r = length(c.xy-0.5)*2.0; if(r>1.0) discard; float g = smoothstep(1.0,0.55,r)*(0.55+0.45*(1.0-r)); float s = (c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0)?0.0:msk(c.xy); g *= 1.0-0.9*s; gl_FragColor = vec4(vec3(1.0,0.86,0.66)*g*uPool, 1.0); }';
-    const mSh = new T.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS_SH, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    const mPool = new T.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS_POOL, transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-    const mk = (geo, y, m, ro, name) => { const d = new T.Mesh(geo, m); d.rotation.x = -Math.PI / 2; d.position.set(0, y, 0); d.renderOrder = ro; d.visible = false; d.name = name; d.frustumCulled = false;
-      d.userData.noRay = d.userData.decor = d.userData.noGrab = true; G.add(d); return d; };
-    // floor disc (outside the dais) and a dais-top disc; ring geometry so the floor layer never overlaps the dais (no z-fight on either)
-    const floorGeo = new T.RingGeometry(0.86, 4.6, 64, 1), daisGeo = new T.CircleGeometry(0.85, 48);
-    const ds = [mk(floorGeo, 0.006, mPool, 2, 'helix876-poolFloor'), mk(floorGeo, 0.007, mSh, 3, 'helix876-maskFloor'),
-      mk(daisGeo, podTop + 0.004, mPool, 2, 'helix876-poolDais'), mk(daisGeo, podTop + 0.005, mSh, 3, 'helix876-maskDais')];
-    S.proj = { rt, cam, discs: ds, U, white, casters, n: 0, last: 0, on: false };
+    const U = {
+      tMask: { value: rt.texture },
+      uVP0: { value: vps[0] }, uVP1: { value: vps[1] }, uVP2: { value: vps[2] }, uVP3: { value: vps[3] },
+      uOp: { value: 0.62 },
+      uPx: { value: 1 / atlasRes },
+      uPen: { value: LP.penumbra },
+      uMaxR: { value: FLOOR_R }
+    };
+    const VS =
+      'uniform mat4 uVP0; uniform mat4 uVP1; uniform mat4 uVP2; uniform mat4 uVP3;' +
+      'varying vec4 vP0; varying vec4 vP1; varying vec4 vP2; varying vec4 vP3; varying float vR;' +
+      'void main(){' +
+      '  vec4 w = modelMatrix * vec4(position, 1.0);' +
+      '  vP0 = uVP0 * w; vP1 = uVP1 * w; vP2 = uVP2 * w; vP3 = uVP3 * w;' +
+      '  vR = length(position.xy);' +
+      '  gl_Position = projectionMatrix * viewMatrix * w;' +
+      '}';
+    const FS_SH =
+      'uniform sampler2D tMask; uniform float uOp; uniform float uPx; uniform float uPen; uniform float uMaxR;' +
+      'varying vec4 vP0; varying vec4 vP1; varying vec4 vP2; varying vec4 vP3; varying float vR;' +
+      'float msk(vec2 c){' +
+      '  float m = texture2D(tMask, c).r * 0.4;' +
+      '  m += (texture2D(tMask, c + vec2(uPx, 0.0)).r + texture2D(tMask, c - vec2(uPx, 0.0)).r +' +
+      '        texture2D(tMask, c + vec2(0.0, uPx)).r + texture2D(tMask, c - vec2(0.0, uPx)).r) * 0.15;' +
+      '  return m;' +
+      '}' +
+      'float sampleSide(vec4 vp, vec2 qOff){' +
+      '  if (vp.w <= 0.0) return 0.0;' +
+      '  vec3 c = vp.xyz / vp.w * 0.5 + 0.5;' +
+      '  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) return 0.0;' +
+      '  float r = length(c.xy - 0.5) * 2.0;' +
+      '  if (r > 1.0) return 0.0;' +
+      '  float pad = uPx * 1.5;' +
+      '  vec2 uv = qOff + clamp(c.xy * 0.5, vec2(pad), vec2(0.5 - pad));' +
+      '  return msk(uv) * smoothstep(1.0, 1.0 - uPen * 2.5, r);' +
+      '}' +
+      'void main(){' +
+      '  float a0 = sampleSide(vP0, vec2(0.0, 0.0));' +
+      '  float a1 = sampleSide(vP1, vec2(0.5, 0.0));' +
+      '  float a2 = sampleSide(vP2, vec2(0.0, 0.5));' +
+      '  float a3 = sampleSide(vP3, vec2(0.5, 0.5));' +
+      '  float a = max(max(a0, a1), max(a2, a3));' +
+      '  a *= smoothstep(uMaxR, uMaxR - 0.45, vR);' +
+      '  if (a < 0.01) discard;' +
+      '  gl_FragColor = vec4(0.02, 0.05, 0.09, a * uOp);' +
+      '}';
+    const mSh = new T.ShaderMaterial({
+      uniforms: U, vertexShader: VS, fragmentShader: FS_SH,
+      transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4
+    });
+    const mk = (geo, y, m, ro, name) => {
+      const d = new T.Mesh(geo, m);
+      d.rotation.x = -Math.PI / 2; d.position.set(0, y, 0);
+      d.renderOrder = ro; d.visible = false; d.name = name; d.frustumCulled = false;
+      d.userData.noRay = d.userData.decor = d.userData.noGrab = true;
+      G.add(d); return d;
+    };
+    const floorGeo = new T.RingGeometry(0.86, FLOOR_R, 72, 1), daisGeo = new T.CircleGeometry(0.85, 48);
+    const ds = [
+      mk(floorGeo, 0.007, mSh, 3, 'helix876-maskFloor'),
+      mk(daisGeo, podTop + 0.005, mSh, 3, 'helix876-maskDais')
+    ];
+    S.proj = { rt, cams, cellRes, atlasRes, discs: ds, U, white, casters, n: 0, last: 0, on: false };
   }
   function projUpdate(now, force) {
     const P = S.proj, g = window.game; if (!P || !P.on || !g) return;
     if (!force && now - P.last < 66) return; P.last = now; P.n++;   // ~15 Hz is plenty at 2 RPM (12 deg/s)
-    const r = g.renderer, spin = S.spin; if (!spin) return;
-    const prevRT = r.getRenderTarget(), cc = r.getClearColor(new g.THREE.Color()), ca = r.getClearAlpha(), au = r.shadowMap.autoUpdate, mats = P.casters.map(o => o.material);
+    const r = g.renderer, T = g.THREE, spin = S.spin; if (!spin) return;
+    const prevRT = r.getRenderTarget();
+    const cc = r.getClearColor(new T.Color()), ca = r.getClearAlpha(), au = r.shadowMap.autoUpdate;
+    const prevVP = r.getViewport(new T.Vector4()), prevSc = r.getScissor(new T.Vector4()), prevScOn = r.getScissorTest();
+    const mats = P.casters.map(o => o.material);
     P.casters.forEach(o => { o.material = P.white; });
     r.shadowMap.autoUpdate = false; spin.updateMatrixWorld(true);
-    r.setRenderTarget(P.rt); r.setClearColor(0x000000, 1); r.clear(); r.render(spin, P.cam);
-    r.setRenderTarget(prevRT); r.setClearColor(cc, ca); r.shadowMap.autoUpdate = au;
+    r.setRenderTarget(P.rt);
+    r.setScissorTest(true);
+    const cs = P.cellRes;
+    for (let i = 0; i < 4; i++) {
+      const qx = (i & 1) * cs, qy = (i >> 1) * cs;
+      r.setViewport(qx, qy, cs, cs);
+      r.setScissor(qx, qy, cs, cs);
+      r.setClearColor(0x000000, 1);
+      r.clear();
+      r.render(spin, P.cams[i]);
+    }
+    r.setScissorTest(prevScOn);
+    r.setViewport(prevVP);
+    r.setScissor(prevSc);
+    r.setRenderTarget(prevRT);
+    r.setClearColor(cc, ca);
+    r.shadowMap.autoUpdate = au;
     P.casters.forEach((o, i) => { o.material = mats[i]; });
   }
   function applyMode() {
-    const g = window.game, r = g && g.renderer, L = S.light, on = !!S.spotOn;
-    const real = !!(r && r.shadowMap.enabled && L && L.parent);   // al() may disable shadows mid-session: fall back, never re-enable
-    S.mode = real ? 'real' : 'proj';
-    if (L) { L.intensity = on && real ? 90 : 0; if (on && real && L.castShadow) L.shadow.needsUpdate = true; }
-    if (S.shadowFloor) S.shadowFloor.visible = on && real;
-    if (S.proj) { const p = on && !real; S.proj.on = p; S.proj.discs.forEach(d => { d.visible = p; }); S.proj.U.uPool.value = p ? 0.32 : 0; if (p) projUpdate(performance.now(), true); }
+    const on = !!S.spotOn;
+    S.mode = 'proj4';
+    if (S.proj) {
+      S.proj.on = on;
+      S.proj.discs.forEach(d => { d.visible = on; });
+      if (on) projUpdate(performance.now(), true);
+    }
   }
-  function setSpot(on) { on = !!on; const g = window.game, real = !!(g && g.renderer && g.renderer.shadowMap.enabled);
-    if (S.spotOn === on && S.lastReal === real) return; S.spotOn = on; S.lastReal = real; applyMode(); }
+  function setSpot(on) {
+    on = !!on;
+    if (S.spotOn === on) return;
+    S.spotOn = on;
+    applyMode();
+  }
   function setH8Fx(on) { setSpin(on); setSpot(on); }
 
   function collide(game, G) {
@@ -267,10 +335,7 @@
     S.lastT = now;
     if (dt && S.spin && !S.qaPause) {
       S.spin.rotation.y += OMEGA * dt;
-      if (S.spotOn) {
-        if (S.mode === 'real' && S.light && S.light.castShadow && now - (S.shT || 0) > 66) { S.shT = now; S.light.shadow.needsUpdate = true; S.shN = (S.shN || 0) + 1; }
-        else if (S.mode === 'proj') projUpdate(now);
-      }
+      if (S.spotOn) projUpdate(now);
     }
     requestAnimationFrame(frame);
   }
@@ -310,7 +375,8 @@
 
   S.sit = null;
   S.loadNow = () => { S.force = true; };
-  S.tick = (dt) => { if (S.spin && dt) S.spin.rotation.y += OMEGA * dt; return S.spin ? S.spin.rotation.y : 0; };
+  S.tick = (dt) => { if (S.spin && dt) { S.spin.rotation.y += OMEGA * dt; if (S.spotOn) projUpdate(performance.now(), true); } return S.spin ? S.spin.rotation.y : 0; };
+  S.refreshShadows = () => projUpdate(performance.now(), true);
   S.setSpin = setSpin;
   Object.defineProperty(S, 'qaPause', { get() { return !!S._qaPause; }, set(b) { S._qaPause = !!b; } });
 })();
