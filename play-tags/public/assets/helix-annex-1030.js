@@ -20,8 +20,8 @@
     vSouth: 12.45, vNorth: 23.85,
     ceilH: 4.2, doorW: 1.8, doorH: 2.7,
     doors: [
-      { v: 13.55, label: 'MEME GENE · DARK ROOM' },
-      { v: 22.75, label: 'MEME GENE · DARK ROOM' }
+      { v: 13.55, label: 'THE PATTERNS THAT PATTERN US · DARK ROOM' },
+      { v: 22.75, label: 'THE PATTERNS THAT PATTERN US · DARK ROOM' }
     ],
     cx: 9.9, cz: 18.15,
     plinthH: 0.88, plinthR: 0.34,
@@ -121,14 +121,24 @@
     return t;
   }
 
-  function makeHeaderSign(T, text) {
+  function makeHeaderSign(T, text, wide) {
+    // #1030 rename: the long entrance title is set on two lines (same plaque size, so it stays clear of the wall pilasters)
     const c = document.createElement('canvas'); c.width = 512; c.height = 72;
     const x = c.getContext('2d');
-    x.fillStyle = '#120e08'; x.fillRect(0, 0, 512, 72);
-    x.strokeStyle = '#e8c050'; x.lineWidth = 4; x.strokeRect(2, 2, 508, 68);
-    x.fillStyle = '#ffd860'; x.font = '700 28px Georgia, serif';
-    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 38);
+    x.fillStyle = '#120e08'; x.fillRect(0, 0, c.width, 72);
+    x.strokeStyle = '#e8c050'; x.lineWidth = 4; x.strokeRect(2, 2, c.width - 4, 68);
+    x.fillStyle = '#ffd860';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (wide) {
+      x.font = '700 25px Georgia, serif';
+      x.fillText('THE PATTERNS THAT PATTERN US', 256, 23);
+      x.fillText('· DARK ROOM', 256, 51);
+    } else {
+      x.font = '700 28px Georgia, serif';
+      x.fillText(text, 256, 38);
+    }
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 8;
     return t;
   }
 
@@ -436,7 +446,7 @@
         th.userData.decor800 = true; th.userData.noRay = true; th.userData.decor = true; th.userData.noGrab = true;
         hall.add(th);
 
-        const signTex = makeHeaderSign(T, d.label);
+        const signTex = makeHeaderSign(T, d.label, true);
         const sign = new T.Mesh(new T.PlaneGeometry(1.65, 0.23), new T.MeshBasicMaterial({ map: signTex, toneMapped: false }));
         sign.position.set(5.94, rise + ROOM.doorH + 0.28, d.v);
         sign.rotation.y = -Math.PI / 2;
@@ -703,7 +713,7 @@
     if (!og) { og = document.createElement('optgroup'); og.label = 'Kinoteka Annex'; s.appendChild(og); }
     const o = document.createElement('option');
     o.value = '__helixAnnex1030';
-    o.textContent = 'Meme Gene Helix Annex (dark room)';
+    o.textContent = 'The Patterns That Pattern Us (dark room)';
     og.appendChild(o);
   }
 
