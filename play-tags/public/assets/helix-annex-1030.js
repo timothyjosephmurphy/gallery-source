@@ -1,9 +1,13 @@
-// #1030 Meme Gene steel helix dark-room annex off the east side of the Kinoteka.
-// Two dark-vestibule doorways in the Kinoteka hall east wall (u = +6, v = 13.55 and 22.75)
-// mirror the Neural Dance annex on the west wall, forming a walk-around loop with no dead end.
-// 4-foot (1.2192 m) steel helix on a 0.88 m dark plinth, 63 internal warm-white rung LEDs,
-// local PMREM reflections on folded stainless steel, and an annex-local 63-LED cylindrical
-// ambigram shadow map baked directly from the GLB (2048px desktop / 1024px mobile).
+// #1030 / #1034 Patterns That Pattern Us dark-room annex off the east side of the Kinoteka.
+// Hexagonal dark room (apothem 2.90 m, circumradius 3.3486 m) with a single brass-framed
+// dark-vestibule doorway in the Kinoteka hall east wall (u = +6, v = 18.15), strictly inside
+// the east wing (u in [6.0, 12.75], clear of #898 at u >= 18).
+// 4-foot (1.2192 m) steel helix on a 0.88 m dark plinth, slowly spinning at 2 RPM (30 s/rev,
+// matching H8), with 63 warm-white LED emitters tucked hidden into the back corner of the
+// triangular outer spine (NO center column light), local PMREM reflections on folded stainless
+// steel, and an offscreen cylindrical ambigram shadow map baked from those hidden outer-spine
+// corner positions through the real GLB cutouts (2048px desktop / 1024px mobile) that sweeps
+// across all 6 hexagonal walls as the sculpture spins.
 // Zero THREE.Light objects added; renderer.shadowMap untouched.
 (function () {
   'use strict';
@@ -14,41 +18,70 @@
   const kW = (u, v) => [KINO.D[0] + u * KINO.T[0] + v * KINO.F[0], KINO.D[1] + u * KINO.T[1] + v * KINO.F[1]];
   const kL = (x, z) => { const dx = x - KINO.D[0], dz = z - KINO.D[1]; return [dx * KINO.T[0] + dz * KINO.T[1], dx * KINO.F[0] + dz * KINO.F[1]]; };
 
-  // Dark room sits inside Kinoteka east wing (u = 6..12.7, strictly inside palace wall u = 13, clear of #898 at u >= 18)
+  // Regular hexagonal dark room centered at (9.85, 18.15) with flat west & east faces:
+  // West face at uVest = 6.95, east face at uEast = 12.75 -> apothem = 2.90 m, circumradius = 3.3486 m.
+  const AP = 2.90;
+  const HEX_R = AP / (Math.sqrt(3) / 2); // 3.34863... m (also equal to each wall side length)
+  const SIDE = HEX_R;
   const ROOM = {
-    uHall: 6.0, uVest: 7.1, uEast: 12.7,
-    vSouth: 12.45, vNorth: 23.85,
+    uHall: 6.0, uVest: 6.95, uEast: 12.75,
+    cx: 9.85, cz: 18.15,
+    apothem: AP, radius: HEX_R, side: SIDE,
     ceilH: 4.2, doorW: 1.8, doorH: 2.7,
     doors: [
-      { v: 13.55, label: 'THE PATTERNS THAT PATTERN US · DARK ROOM' },
-      { v: 22.75, label: 'THE PATTERNS THAT PATTERN US · DARK ROOM' }
+      { v: 18.15, label: 'THE PATTERNS THAT PATTERN US · DARK ROOM' }
     ],
-    cx: 9.9, cz: 18.15,
     plinthH: 0.88, plinthR: 0.34,
     targetH: 1.2192,
     rawH: 3.301390655338764,
     rungs: 63
   };
   const SCALE = ROOM.targetH / ROOM.rawH;
+  const CH = ROOM.ceilH;
   const GLB_URL = '/play/assets/helix-sculpture-only.glb';
 
-  const RW = ROOM.uEast - ROOM.uVest;   // 5.6 m (x in [-2.8, +2.8])
-  const RL = ROOM.vNorth - ROOM.vSouth; // 11.4 m (z in [-5.7, +5.7])
-  const HW = RW / 2, HL = RL / 2, CH = ROOM.ceilH;
-  const PHI0 = -103.1 * Math.PI / 180;
+  // Exact outer-spine geometry measured from helix-sculpture-only.glb:
+  // Back corner of triangular outer spine at rung k sits at r_raw = 0.196, phi_led(k) = (-7.25 - k * 22.5) deg.
+  // Ray from that hidden back-corner light passes straight through rung k's ambigram letter cutout at phi_out(k) = (179.0 - k * 22.5) deg.
   const DPHI = -22.5 * Math.PI / 180;
+  const LED_PHI0 = -7.25 * Math.PI / 180;
+  const OUT_PHI0 = 183.5 * Math.PI / 180;
+  const LED_R_RAW = 0.196;
+  const OMEGA = (Math.PI * 2) / 30; // 2 RPM (30 s per full turn), matching H8 (helix876-r876.js)
+
+  // 6 outward face normals of the flat-east/flat-west regular hexagon in local (dx, dz) = (u - cx, v - cz)
+  const HEX_NORMS = Array.from({ length: 6 }, (_, i) => {
+    const a = (i * Math.PI) / 3;
+    return [Math.cos(a), Math.sin(a)];
+  });
+  // 6 vertices in local (dx, dz) at 30, 90, 150, 210, 270, 330 deg
+  const HEX_VERTS_LOCAL = Array.from({ length: 6 }, (_, i) => {
+    const a = ((i * 60 + 30) * Math.PI) / 180;
+    return [HEX_R * Math.cos(a), HEX_R * Math.sin(a)];
+  });
+
+  function inHexLocal(dx, dz, margin) {
+    const lim = AP - margin;
+    for (let i = 0; i < 6; i++) {
+      if (dx * HEX_NORMS[i][0] + dz * HEX_NORMS[i][1] > lim) return false;
+    }
+    return true;
+  }
 
   const VIEWS = {
-    'meme-gene': [7.85, 15.8, ROOM.cx, ROOM.cz, 0.02],
-    'helix-annex': [7.85, 15.8, ROOM.cx, ROOM.cz, 0.02],
-    'kinoteka-helix': [7.85, 15.8, ROOM.cx, ROOM.cz, 0.02],
-    'helix-dark-room': [7.85, 15.8, ROOM.cx, ROOM.cz, 0.02],
-    'helix-annex-closeup': [9.10, 17.55, ROOM.cx, ROOM.cz, 0.04],
-    'helix-annex-door': [2.2, 13.55, 8.5, 13.55, -0.02]
+    'meme-gene': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
+    'helix-annex': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
+    'kinoteka-helix': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
+    'helix-dark-room': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
+    'helix-annex-closeup': [9.05, 17.85, ROOM.cx, ROOM.cz, 0.06],
+    'helix-annex-door': [2.2, 18.15, 8.5, 18.15, -0.02]
   };
 
   function inHall(u, v) { return Math.abs(u) < 6.2 && v > 7 && v < 25.2; }
-  function inAnnex(u, v) { return u >= 5.85 && u <= ROOM.uEast + 0.2 && v >= ROOM.vSouth - 0.2 && v <= ROOM.vNorth + 0.2; }
+  function inAnnex(u, v) {
+    if (u >= 5.85 && u <= ROOM.uVest + 0.35 && Math.abs(v - ROOM.doors[0].v) <= ROOM.doorW / 2 + 0.2) return true;
+    return inHexLocal(u - ROOM.cx, v - ROOM.cz, -0.2);
+  }
   function nearKino(x, z) { const [u, v] = kL(x, z); return u > -22 && u < 24 && v > -4 && v < 36; }
 
   function spawnView(g, key) {
@@ -78,24 +111,23 @@
       const n = a.type === 'VEC3' ? 3 : a.type === 'VEC2' ? 2 : 1;
       const cs = a.componentType === 5126 ? 4 : a.componentType === 5125 ? 4 : 2;
       const stride = v.byteStride || (n * cs);
-      const dvB = new DataView(bin);
       const out = a.componentType === 5126 ? new Float32Array(a.count * n)
-        : a.componentType === 5125 ? new Uint32Array(a.count * n)
-        : new Uint16Array(a.count * n);
+        : a.componentType === 5125 ? new Uint32Array(a.count * n) : new Uint16Array(a.count * n);
+      const bv = new DataView(bin);
       for (let i = 0; i < a.count; i++) {
+        const o = base + i * stride;
         for (let k = 0; k < n; k++) {
-          const o = base + i * stride + k * cs;
-          out[i * n + k] = a.componentType === 5126 ? dvB.getFloat32(o, true)
-            : a.componentType === 5125 ? dvB.getUint32(o, true)
-            : dvB.getUint16(o, true);
+          out[i * n + k] = a.componentType === 5126 ? bv.getFloat32(o + k * 4, true)
+            : a.componentType === 5125 ? bv.getUint32(o + k * 4, true) : bv.getUint16(o + k * 2, true);
         }
       }
       return out;
     }
     const out = [];
-    for (const node of (json.nodes || [])) {
+    for (const node of json.nodes || []) {
       if (node.mesh == null) continue;
-      const prim = json.meshes[node.mesh].primitives[0];
+      const meshDef = json.meshes[node.mesh];
+      const prim = meshDef.primitives[0];
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.BufferAttribute(readAcc(prim.attributes.POSITION), 3));
       if (prim.attributes.NORMAL != null) geo.setAttribute('normal', new T.BufferAttribute(readAcc(prim.attributes.NORMAL), 3));
@@ -106,19 +138,6 @@
       out.push({ name: node.name || ('mesh' + node.mesh), geo });
     }
     return out;
-  }
-
-  function makeGlowTex(T) {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d');
-    const g = x.createRadialGradient(32, 32, 1, 32, 32, 31);
-    g.addColorStop(0.0, 'rgba(255,248,230,1)');
-    g.addColorStop(0.25, 'rgba(255,214,150,0.75)');
-    g.addColorStop(0.6, 'rgba(255,168,82,0.22)');
-    g.addColorStop(1.0, 'rgba(255,130,40,0)');
-    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
-    return t;
   }
 
   function makeHeaderSign(T, text, wide) {
@@ -151,7 +170,7 @@
       const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
       m.position.set(px, py, pz); m.rotation.set(rx, ry, 0); envScene.add(m);
     };
-    // High-contrast dark room + warm amber bands + crisp specular ribs for real folded stainless steel
+    // High-contrast dark room + warm amber bands + crisp specular ribs for folded stainless steel
     addPanel(5, 2.4, 0x4d3216, 0, 0, -4.5, 0, 0);
     addPanel(5, 2.4, 0x4d3216, 0, 0, 4.5, 0, Math.PI);
     addPanel(5, 2.4, 0x5a3a18, -4.5, 0, 0, 0, Math.PI / 2);
@@ -175,8 +194,10 @@
     return rt;
   }
 
-  // Bake all 63 individual rung LED projections from the REAL GLB geometry into ONE cylindrical shadow map
-  // (white = steel/hood blocks light, black = laser-cut ambigram opening passes light).
+  // Bake all 63 rung projections from the REAL GLB geometry into ONE cylindrical shadow map.
+  // Each bake camera sits tucked inside the back corner of that rung's triangular outer spine
+  // and looks straight through the laser-cut ambigram letters onto the far hexagonal walls
+  // (white = steel/spine blocks light, black = laser-cut ambigram opening passes light).
   function bake63LedCylMap(T, renderer, silScene, mapSize) {
     const rt = new T.WebGLRenderTarget(mapSize, mapSize, {
       generateMipmaps: false,
@@ -196,30 +217,35 @@
     const prevSc = renderer.getScissor(new T.Vector4());
     renderer.shadowMap.autoUpdate = false;
 
-    // Clear entire cylindrical shadow map to WHITE (occluded/dark shadow outside each hooded LED window)
+    // Clear entire cylindrical shadow map to WHITE (occluded/dark shadow outside each hooded spine window)
     renderer.setRenderTarget(rt);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, mapSize, mapSize);
     renderer.setClearColor(0xffffff, 1);
     renderer.clear();
 
-    // For each of the 63 rungs, render from its central LED looking radially outward through its laser-cut letters
-    const cam = new T.PerspectiveCamera(34, 3.2, 0.003, 0.14);
+    // From the back corner of the triangular outer spine (r = 0.196 raw -> 0.0724 m),
+    // the ambigram cutout plate sits ~0.078 m ahead, subtending ~42 deg horiz x ~15 deg vert.
+    const cam = new T.PerspectiveCamera(15.5, 2.35, 0.012, 0.145);
     const rowH = mapSize / ROOM.rungs;
-    const winFrac = 0.115; // ~41 deg per rung -> ~1.9 m wide x 0.42 m tall on walls (true 4-letter aspect)
+    const winFrac = 0.100; // ~36.0 deg horizontal window framed tightly inside the letter plate
     const winW = Math.round(mapSize * winFrac);
+    const rLed = LED_R_RAW * SCALE;
     renderer.setScissorTest(true);
     renderer.setClearColor(0x000000, 1);
 
     for (let k = 0; k < ROOM.rungs; k++) {
       const y = ROOM.plinthH + (0.1270 + k * 0.05079) * SCALE;
-      const phi = PHI0 + k * DPHI;
-      cam.position.set(0, y, 0);
-      cam.lookAt(Math.cos(phi), y, Math.sin(phi));
+      const phiLed = LED_PHI0 + k * DPHI;
+      const phiOut = OUT_PHI0 + k * DPHI;
+      const lx = Math.cos(phiLed) * rLed;
+      const lz = Math.sin(phiLed) * rLed;
+      cam.position.set(lx, y, lz);
+      cam.lookAt(lx + Math.cos(phiOut), y, lz + Math.sin(phiOut));
       cam.updateMatrixWorld();
 
-      // Map azimuth phi to u in [0, 1), matching atan(z, x) in wall shader
-      let uCenter = ((phi / (Math.PI * 2)) % 1 + 1) % 1;
+      // Map outgoing projection azimuth phiOut to u in [0, 1), matching atan(sz, sx) in wall shader
+      const uCenter = ((phiOut / (Math.PI * 2)) % 1 + 1) % 1;
       const yPx = Math.floor(k * rowH);
       const hPx = Math.max(2, Math.ceil((k + 1) * rowH) - yPx);
       const x0 = Math.round(uCenter * mapSize - winW / 2);
@@ -250,6 +276,7 @@
       uCylMap: { value: dummyTex },
       uPx: { value: 1 / 2048 },
       uTime: { value: 0 },
+      uSpin: { value: 0 },
       uReady: { value: 0 },
       uPlinthH: { value: ROOM.plinthH },
       uPlinthR: { value: ROOM.plinthR },
@@ -273,6 +300,7 @@
       'uniform sampler2D uCylMap;',
       'uniform float uPx;',
       'uniform float uTime;',
+      'uniform float uSpin;',
       'uniform float uReady;',
       'uniform float uPlinthH;',
       'uniform float uPlinthR;',
@@ -288,49 +316,51 @@
       '}',
       'void main() {',
       '  float grain = fract(sin(dot(floor(vLocal.xz * 36.0 + vLocal.y * 36.0), vec2(12.9898, 78.233))) * 43758.5453);',
-      '  vec3 baseCol = vec3(0.011, 0.012, 0.017) * (0.90 + 0.20 * grain);',
+      '  float facet = 0.80 + 0.20 * abs(vNorm.x * 0.7 + vNorm.z * 0.5);',
+      '  vec3 baseCol = vec3(0.022, 0.025, 0.034) * facet * (0.90 + 0.20 * grain);',
       '  float rXZ = length(vLocal.xz);',
       '  vec3 center = vec3(0.0, uPlinthH + uHelixH * 0.5, 0.0);',
       '  vec3 dC = vLocal - center;',
       '  float distC = length(dC);',
       '  float ndl = max(dot(vNorm, -normalize(dC)), 0.0);',
       '  // Subtle warm dark-room ambient spill near sculpture',
-      '  vec3 col = baseCol + vec3(0.022, 0.016, 0.010) / (1.0 + 0.18 * distC * distC);',
+      '  vec3 col = baseCol + vec3(0.034, 0.026, 0.018) / (1.0 + 0.18 * distC * distC);',
       '  if (uReady > 0.5 && ndl > 0.001) {',
-      '    // Exact radial azimuth from central LED spine (matches atan(z, x) of bake cameras)',
-      '    float ang = atan(vLocal.z, vLocal.x);',
+      '    // Rotate room-local XZ into the spinning sculpture frame (inverse of Three.js Y-rotation by uSpin)',
+      '    float cs = cos(uSpin), sn = sin(uSpin);',
+      '    float sx = vLocal.x * cs - vLocal.z * sn;',
+      '    float sz = vLocal.x * sn + vLocal.z * cs;',
+      '    float ang = atan(sz, sx);',
       '    float u = fract(ang / 6.28318530718);',
       '    float v = 0.0;',
       '    float surfWeight = 1.0;',
       '    if (abs(vNorm.y) < 0.5) {',
-      '      // Vertical dark walls: project 11 middle rungs across wall height (~0.38 m tall, natural 4-letter aspect)',
+      '      // Hexagonal dark walls: project ~14 rungs across 4.2 m height so ambigram cutouts sweep crisply',
       '      float wy = clamp(vLocal.y / uCeilH, 0.0, 1.0);',
-      '      v = mix(0.36, 0.54, wy);',
-      '      // Soft vignette near floor/ceiling edges',
-      '      surfWeight = smoothstep(0.0, 0.06, wy) * smoothstep(1.0, 0.92, wy);',
+      '      v = mix(0.32, 0.56, wy);',
+      '      surfWeight = smoothstep(0.0, 0.05, wy) * smoothstep(1.0, 0.93, wy);',
       '    } else if (vNorm.y > 0.5) {',
-      '      // Dark floor: lower rungs project radially outward from plinth',
-      '      float fr = clamp((rXZ - uPlinthR) / 4.2, 0.0, 1.0);',
-      '      v = mix(0.04, 0.28, fr);',
-      '      surfWeight = smoothstep(uPlinthR + 0.05, uPlinthR + 0.45, rXZ) * (1.0 - 0.55 * fr) * 0.72;',
+      '      // Dark hexagonal floor: lower rungs project radially outward from plinth',
+      '      float fr = clamp((rXZ - uPlinthR) / 3.0, 0.0, 1.0);',
+      '      v = mix(0.05, 0.28, fr);',
+      '      surfWeight = smoothstep(uPlinthR + 0.05, uPlinthR + 0.42, rXZ) * (1.0 - 0.50 * fr) * 0.72;',
       '      col *= mix(0.32, 1.0, smoothstep(uPlinthR, uPlinthR + 0.25, rXZ));',
       '    } else {',
-      '      // Dark ceiling: upper rungs project radially outward across ceiling',
-      '      float cr = clamp(rXZ / 4.6, 0.0, 1.0);',
-      '      v = mix(0.96, 0.70, cr);',
-      '      surfWeight = smoothstep(0.15, 0.65, rXZ) * (1.0 - 0.5 * cr) * 0.65;',
+      '      // Dark hexagonal ceiling: upper rungs project radially outward',
+      '      float cr = clamp(rXZ / 3.3, 0.0, 1.0);',
+      '      v = mix(0.95, 0.68, cr);',
+      '      surfWeight = smoothstep(0.15, 0.60, rXZ) * (1.0 - 0.45 * cr) * 0.62;',
       '    }',
       '    float occ = sampleCyl(vec2(u, v));',
-      '    float open = 1.0 - smoothstep(0.22, 0.70, occ);',
-      '    // Gentle wave shimmer traveling up the 63 internal LEDs',
-      '    float pulse = 1.0 + 0.05 * sin(uTime * 1.5 - v * 12.0);',
-      '    float atten = 1.0 / (0.45 + 0.075 * distC * distC);',
+      '    float open = 1.0 - smoothstep(0.20, 0.68, occ);',
+      '    float pulse = 1.0 + 0.04 * sin(uTime * 1.4 - v * 12.0);',
+      '    float atten = 1.0 / (0.38 + 0.065 * distC * distC);',
       '    float L = open * ndl * surfWeight * atten * pulse;',
-      '    vec3 beamCol = vec3(1.0, 0.80, 0.46) * 1.15;',
+      '    vec3 beamCol = vec3(1.0, 0.80, 0.46) * 1.30;',
       '    col += beamCol * L;',
       '  }',
-      '  // Soft highlight rolloff so golden letter projections stay rich and never blow out to white',
-      '  col = col / (1.0 + col * 0.55);',
+      '  // Soft highlight rolloff so golden letter projections stay rich and legible',
+      '  col = col / (1.0 + col * 0.52);',
       '  gl_FragColor = vec4(col, 1.0);',
       '}'
     ].join('\n');
@@ -350,6 +380,23 @@
     return geo;
   }
 
+  function makeHexCapGeo(T, yPos, faceUp) {
+    const shape = new T.Shape();
+    for (let i = 0; i < 6; i++) {
+      const [vx, vz] = HEX_VERTS_LOCAL[i];
+      if (i === 0) shape.moveTo(vx, vz);
+      else shape.lineTo(vx, vz);
+    }
+    shape.closePath();
+    const geo = new T.ShapeGeometry(shape);
+    const m = new T.Matrix4();
+    const rx = faceUp ? -Math.PI / 2 : Math.PI / 2;
+    const q = new T.Quaternion().setFromEuler(new T.Euler(rx, 0, 0, 'XYZ'));
+    m.compose(new T.Vector3(0, yPos, 0), q, new T.Vector3(1, 1, 1));
+    geo.applyMatrix4(m);
+    return geo;
+  }
+
   function install(g) {
     const T = g.THREE, scene = g.scene, cam = g.camera, renderer = g.renderer;
     const isMob = (g.tier === 'low') || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
@@ -363,12 +410,62 @@
     root.visible = false;
     scene.add(root);
 
+    let spinAngle = 0;
+    let spinOn = true;
+
     const st = window.__helixAnnex1030 = {
       built: true, loaded: false, loading: false, active: false, baked: false,
-      mapSize, isMob, targetH: ROOM.targetH, scale: SCALE, rungs: ROOM.rungs,
+      version: 1034, shape: 'hexagon', doorCount: 1, lightLoc: 'outer-spine-back-corner',
+      mapSize, isMob, targetH: ROOM.targetH, scale: SCALE, rungs: ROOM.rungs, omega: OMEGA,
       root, errs: 0, frames: 0,
-      room: { uVest: ROOM.uVest, uEast: ROOM.uEast, vSouth: ROOM.vSouth, vNorth: ROOM.vNorth, ceilH: CH }
+      room: { cx: ROOM.cx, cz: ROOM.cz, apothem: AP, radius: HEX_R, uVest: ROOM.uVest, uEast: ROOM.uEast, ceilH: CH },
+      get spinAngle() { return spinAngle; },
+      setSpin(on) { spinOn = !!on; },
+      setSpinAngle(rad) {
+        spinAngle = ((rad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (helixGrp) helixGrp.rotation.y = spinAngle;
+        wallUniforms.uSpin.value = spinAngle;
+        return spinAngle;
+      }
     };
+
+    // Register hexagonal dark room polygon + single door in TAGS world & minimap
+    try {
+      const hexPolyWorld = HEX_VERTS_LOCAL.map(([dx, dz]) => kW(ROOM.cx + dx, ROOM.cz + dz));
+      const doorWorld = kW(ROOM.uHall, ROOM.doors[0].v);
+      const W = g.tags && g.tags.world;
+      if (W && Array.isArray(W.rooms) && !W.rooms.some(r => r.id === 'kinoteka-hex-dark-room')) {
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        for (const [px, pz] of hexPolyWorld) {
+          minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+          minZ = Math.min(minZ, pz); maxZ = Math.max(maxZ, pz);
+        }
+        W.rooms.push({
+          id: 'kinoteka-hex-dark-room',
+          label: 'The Patterns That Pattern Us',
+          kind: 'room',
+          center: o,
+          radius: HEX_R,
+          apothem: AP,
+          poly: hexPolyWorld,
+          bounds: { minX, maxX, minZ, maxZ },
+          wallH: CH
+        });
+      }
+      const hexDoor = {
+        x: doorWorld[0], z: doorWorld[1],
+        nx: KINO.T[0], nz: KINO.T[1],
+        width: ROOM.doorW,
+        room: 'kinoteka-hex-dark-room',
+        to: 'kino800'
+      };
+      if (g.tags && g.tags.minimap && typeof g.tags.minimap.setData === 'function' && W) {
+        g.tags.minimap.setData({ rooms: W.rooms, doors: [...(g.tags.doors || []), hexDoor], checkout: { x: 0, z: 0, width: 3.2 } });
+      }
+      st.hexPolyWorld = hexPolyWorld;
+    } catch (e) {
+      console.warn('[helixAnnex1030] minimap/room register:', e);
+    }
 
     const prevFloor = window.__floorH800;
     window.__floorH800 = (wx, wz) => {
@@ -380,13 +477,12 @@
       const curY = cam.position.y - 1.6;
       if (Math.abs(curY - KINO.rise) > 0.6) return false;
       const [u, v] = kL(wx, wz);
-      if (u >= 5.5 && u <= ROOM.uVest + 0.32) {
-        for (const d of ROOM.doors) {
-          if (Math.abs(v - d.v) < ROOM.doorW / 2 - 0.28) return true;
-        }
-        return false;
+      // Single dark vestibule doorway corridor
+      if (u >= 5.5 && u <= ROOM.uVest + 0.36) {
+        return Math.abs(v - ROOM.doors[0].v) < ROOM.doorW / 2 - 0.28;
       }
-      if (u >= ROOM.uVest + 0.32 && u <= ROOM.uEast - 0.35 && v >= ROOM.vSouth + 0.35 && v <= ROOM.vNorth - 0.35) {
+      // Inside regular hexagonal chamber (0.35 m wall margin, clear of central plinth)
+      if (inHexLocal(u - ROOM.cx, v - ROOM.cz, 0.35)) {
         if (Math.hypot(u - ROOM.cx, v - ROOM.cz) < ROOM.plinthR + 0.26) return false;
         return true;
       }
@@ -404,7 +500,7 @@
         out.push([v, v1]); return out;
       };
       for (const m of [...hall.children]) {
-        // Hide the two east-wall sconce globes/brackets that sit right over our two doorways (v = 13.55, 22.75)
+        // Hide only the single east-wall sconce globe/bracket sitting over our single doorway (v = 18.15)
         if (m.isMesh && m.position.x > 5.4 && m.position.y > rise + 2.5 && m.position.y < rise + 3.6) {
           if (ROOM.doors.some(d => Math.abs(m.position.z - d.v) < 0.35)) { m.visible = false; continue; }
         }
@@ -462,50 +558,65 @@
     wallUniforms.uPx.value = 1 / mapSize;
     st.wallUniforms = wallUniforms;
 
+    const tagDecor = m => {
+      m.userData.decor800 = true; m.userData.noRay = true; m.userData.decor = true; m.userData.noGrab = true;
+      return m;
+    };
+
     const addWall = (w, h, px, py, pz, rx, ry, rz, mat, name) => {
-      const mesh = new T.Mesh(makeTransformedPlane(T, w, h, px, py, pz, rx, ry, rz), mat);
+      const mesh = tagDecor(new T.Mesh(makeTransformedPlane(T, w, h, px, py, pz, rx, ry, rz), mat));
       mesh.name = name || 'helixAnnex1030-wall';
-      mesh.userData.decor800 = true; mesh.userData.noRay = true; mesh.userData.decor = true; mesh.userData.noGrab = true;
       root.add(mesh);
       return mesh;
     };
 
-    addWall(RW, RL, 0, 0.005, 0, -Math.PI / 2, 0, 0, wallMat, 'helixAnnex1030-floor');
-    addWall(RW, RL, 0, CH, 0, Math.PI / 2, 0, 0, wallMat, 'helixAnnex1030-ceil');
-    addWall(RL, CH, HW, CH / 2, 0, 0, -Math.PI / 2, 0, wallMat, 'helixAnnex1030-east');
-    addWall(RW, CH, 0, CH / 2, -HL, 0, 0, 0, wallMat, 'helixAnnex1030-south');
-    addWall(RW, CH, 0, CH / 2, HL, 0, Math.PI, 0, wallMat, 'helixAnnex1030-north');
+    // Hexagonal floor and ceiling
+    const floorMesh = tagDecor(new T.Mesh(makeHexCapGeo(T, 0.005, true), wallMat));
+    floorMesh.name = 'helixAnnex1030-floor';
+    root.add(floorMesh);
 
-    const dZs = ROOM.doors.map(d => d.v - ROOM.cz).sort((a, b) => a - b);
-    const zSegs = [[-HL, dZs[0] - ROOM.doorW / 2], [dZs[0] + ROOM.doorW / 2, dZs[1] - ROOM.doorW / 2], [dZs[1] + ROOM.doorW / 2, HL]];
-    for (const [za, zb] of zSegs) {
-      if (zb - za > 0.01) addWall(zb - za, CH, -HW, CH / 2, (za + zb) / 2, 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-west');
-    }
-    for (const dz of dZs) {
-      addWall(ROOM.doorW, CH - ROOM.doorH, -HW, ROOM.doorH + (CH - ROOM.doorH) / 2, dz, 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-transom');
+    const ceilMesh = tagDecor(new T.Mesh(makeHexCapGeo(T, CH, false), wallMat));
+    ceilMesh.name = 'helixAnnex1030-ceil';
+    root.add(ceilMesh);
+
+    // 6 hexagonal walls: i = 0 (east), 1 (NE), 2 (NW), 3 (west with single door), 4 (SW), 5 (SE)
+    const wallNames = ['east', 'ne', 'nw', 'west', 'sw', 'se'];
+    for (let i = 0; i < 6; i++) {
+      if (i === 3) continue; // West wall is split around the single doorway below
+      const a = (i * Math.PI) / 3;
+      const nx = Math.cos(a), nz = Math.sin(a);
+      const ry = Math.atan2(-nx, -nz);
+      addWall(SIDE, CH, AP * nx, CH / 2, AP * nz, 0, ry, 0, wallMat, 'helixAnnex1030-' + wallNames[i]);
     }
 
+    // West wall (x = -AP, facing +x, spans z in [-SIDE/2, +SIDE/2]) split around the single centered door (z in [-doorW/2, +doorW/2])
+    const halfSide = SIDE / 2;
+    const halfDoor = ROOM.doorW / 2;
+    const sideSegW = halfSide - halfDoor;
+    if (sideSegW > 0.01) {
+      addWall(sideSegW, CH, -AP, CH / 2, -(halfDoor + sideSegW / 2), 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-west-s');
+      addWall(sideSegW, CH, -AP, CH / 2, +(halfDoor + sideSegW / 2), 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-west-n');
+    }
+    addWall(ROOM.doorW, CH - ROOM.doorH, -AP, ROOM.doorH + (CH - ROOM.doorH) / 2, 0, 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-transom');
+
+    // Single dark vestibule connecting Kinoteka hall east wall (u = 6.0) to hex room west face (u = 6.95)
     const vestMat = new T.MeshBasicMaterial({ color: 0x060609, side: T.DoubleSide });
     const vestL = ROOM.uVest - ROOM.uHall;
-    const vestX = -HW - vestL / 2;
-    for (const dz of dZs) {
-      const addV = (w, h, px, py, pz, rx, ry) => {
-        const m = new T.Mesh(new T.PlaneGeometry(w, h), vestMat);
-        m.position.set(px, py, pz); m.rotation.set(rx, ry, 0);
-        m.userData.decor800 = true; m.userData.noRay = true; m.userData.decor = true; m.userData.noGrab = true;
-        root.add(m);
-      };
-      addV(vestL, ROOM.doorW, vestX, 0.008, dz, -Math.PI / 2, 0);
-      addV(vestL, ROOM.doorW, vestX, ROOM.doorH, dz, Math.PI / 2, 0);
-      addV(vestL, ROOM.doorH, vestX, ROOM.doorH / 2, dz - ROOM.doorW / 2, 0, 0);
-      addV(vestL, ROOM.doorH, vestX, ROOM.doorH / 2, dz + ROOM.doorW / 2, 0, Math.PI);
-      const exTex = makeHeaderSign(T, 'KINOTEKA HALL');
-      const ex = new T.Mesh(new T.PlaneGeometry(1.4, 0.20), new T.MeshBasicMaterial({ map: exTex, toneMapped: false }));
-      ex.position.set(-HW + 0.03, ROOM.doorH + 0.24, dz);
-      ex.rotation.y = Math.PI / 2;
-      ex.userData.decor800 = true; ex.userData.noRay = true; ex.userData.decor = true; ex.userData.noGrab = true;
-      root.add(ex);
-    }
+    const vestX = -AP - vestL / 2;
+    const addV = (w, h, px, py, pz, rx, ry) => {
+      const m = tagDecor(new T.Mesh(new T.PlaneGeometry(w, h), vestMat));
+      m.position.set(px, py, pz); m.rotation.set(rx, ry, 0);
+      root.add(m);
+    };
+    addV(vestL, ROOM.doorW, vestX, 0.008, 0, -Math.PI / 2, 0);
+    addV(vestL, ROOM.doorW, vestX, ROOM.doorH, 0, Math.PI / 2, 0);
+    addV(vestL, ROOM.doorH, vestX, ROOM.doorH / 2, -halfDoor, 0, 0);
+    addV(vestL, ROOM.doorH, vestX, ROOM.doorH / 2, +halfDoor, 0, Math.PI);
+    const exTex = makeHeaderSign(T, 'KINOTEKA HALL');
+    const ex = tagDecor(new T.Mesh(new T.PlaneGeometry(1.4, 0.20), new T.MeshBasicMaterial({ map: exTex, toneMapped: false })));
+    ex.position.set(-AP + 0.03, ROOM.doorH + 0.24, 0);
+    ex.rotation.y = Math.PI / 2;
+    root.add(ex);
 
     // Dark plinth (0.88 m tall, clean non-overlapping cap & collar so zero z-fighting)
     const plinthGrp = new T.Group(); plinthGrp.name = 'helixAnnex1030-plinth';
@@ -518,44 +629,8 @@
     baseRecess.position.y = 0.02;
     const topCap = new T.Mesh(new T.CylinderGeometry(ROOM.plinthR + 0.005, ROOM.plinthR + 0.005, 0.016, 32), collarMat);
     topCap.position.y = ROOM.plinthH - 0.008;
-    for (const m of [body, baseRecess, topCap]) {
-      m.userData.decor800 = true; m.userData.noRay = true; m.userData.decor = true; m.userData.noGrab = true;
-      plinthGrp.add(m);
-    }
+    for (const m of [body, baseRecess, topCap]) plinthGrp.add(tagDecor(m));
     root.add(plinthGrp);
-
-    // 63 internal warm-white rung LEDs along the central spine (InstancedMesh, zero THREE.Lights)
-    const ledGrp = new T.Group(); ledGrp.name = 'helixAnnex1030-leds';
-    const spine = new T.Mesh(new T.CylinderGeometry(0.0018, 0.0018, ROOM.targetH - 0.02, 6), new T.MeshBasicMaterial({ color: 0x26201a }));
-    spine.position.y = ROOM.plinthH + ROOM.targetH / 2;
-    spine.userData.decor800 = true; spine.userData.noRay = true; spine.userData.decor = true; spine.userData.noGrab = true;
-    ledGrp.add(spine);
-
-    const beadGeo = new T.SphereGeometry(0.0046, 8, 6);
-    const beadMat = new T.MeshBasicMaterial({ color: 0xfff6e4, toneMapped: false });
-    const beads = new T.InstancedMesh(beadGeo, beadMat, ROOM.rungs);
-    const glowTex = makeGlowTex(T);
-    const glowGeo = new T.PlaneGeometry(0.044, 0.044);
-    const glowMat = new T.MeshBasicMaterial({
-      map: glowTex, transparent: true, opacity: 0.78, depthWrite: false,
-      blending: T.AdditiveBlending, side: T.DoubleSide, toneMapped: false
-    });
-    const glows = new T.InstancedMesh(glowGeo, glowMat, ROOM.rungs * 2);
-    const m4 = new T.Matrix4(), q0 = new T.Quaternion(), q90 = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI / 2), sc1 = new T.Vector3(1, 1, 1), pV = new T.Vector3();
-    for (let k = 0; k < ROOM.rungs; k++) {
-      const y = ROOM.plinthH + (0.1270 + k * 0.05079) * SCALE;
-      pV.set(0, y, 0);
-      m4.compose(pV, q0, sc1); beads.setMatrixAt(k, m4);
-      glows.setMatrixAt(k * 2, m4);
-      m4.compose(pV, q90, sc1); glows.setMatrixAt(k * 2 + 1, m4);
-    }
-    beads.instanceMatrix.needsUpdate = true;
-    glows.instanceMatrix.needsUpdate = true;
-    for (const m of [beads, glows]) {
-      m.userData.decor800 = true; m.userData.noRay = true; m.userData.decor = true; m.userData.noGrab = true;
-      ledGrp.add(m);
-    }
-    root.add(ledGrp);
 
     let helixGrp = null, envRT = null, cylRT = null, silScene = null;
 
@@ -563,7 +638,7 @@
       if (cylRT) { cylRT.dispose(); cylRT = null; }
       if (envRT) { envRT.dispose(); envRT = null; }
       if (helixGrp) {
-        helixGrp.traverse(o => { if (o.isMesh && o.material) { o.material.envMap = null; o.material.needsUpdate = true; } });
+        helixGrp.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material.envMap = null; o.material.needsUpdate = true; } });
       }
       wallUniforms.uCylMap.value = dummyTex;
       wallUniforms.uReady.value = 0;
@@ -575,7 +650,7 @@
       if (!envRT) {
         envRT = bakeLocalPMREM(T, renderer);
         helixGrp.traverse(o => {
-          if (o.isMesh && o.material) {
+          if (o.isMesh && o.material && o.material.isMeshStandardMaterial) {
             o.material.envMap = envRT.texture;
             o.material.needsUpdate = true;
           }
@@ -600,6 +675,7 @@
         helixGrp = new T.Group(); helixGrp.name = 'helixAnnex1030-sculpture';
         helixGrp.position.set(0, ROOM.plinthH, 0);
         helixGrp.scale.setScalar(SCALE);
+        helixGrp.rotation.y = spinAngle;
 
         silScene = new T.Scene();
         silScene.background = new T.Color(0x000000);
@@ -609,6 +685,8 @@
         silScene.add(silGrp);
         const silMat = new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide });
 
+        // Folded stainless steel material: warm amber bounce from the hidden outer-spine corner LEDs
+        // (NO center-column glow; center stays clean and open through the laser-cut ambigrams)
         const makeSteelMat = (rough, col, envInt) => {
           const m = new T.MeshStandardMaterial({
             color: col, metalness: 1.0, roughness: rough,
@@ -622,12 +700,15 @@
               .replace('#include <common>', '#include <common>\nvarying vec3 vHelixP;')
               .replace('#include <emissivemap_fragment>', [
                 '#include <emissivemap_fragment>',
-                'float hr = length(vHelixP.xz);',
-                'float coreGlow = exp(-hr * 11.5) * 0.90 + exp(-hr * 4.8) * 0.14;',
-                'totalEmissiveRadiance += vec3(1.0, 0.78, 0.44) * coreGlow;'
+                'float kF = clamp((vHelixP.y - 0.1270) / 0.05079, 0.0, 62.0);',
+                'float phiS = (-7.25 - kF * 22.5) * 0.01745329252;',
+                'vec2 ledXZ = vec2(cos(phiS), sin(phiS)) * 0.196;',
+                'float dLed = length(vHelixP.xz - ledXZ);',
+                'float spineBounce = exp(-dLed * 22.0) * 0.65 + exp(-dLed * 7.5) * 0.14;',
+                'totalEmissiveRadiance += vec3(1.0, 0.78, 0.44) * spineBounce;'
               ].join('\n'));
           };
-          m.customProgramCacheKey = () => 'helixSteel1030';
+          m.customProgramCacheKey = () => 'helixSteel1034';
           return m;
         };
 
@@ -637,16 +718,32 @@
         let tris = 0;
         for (const p of parts) {
           const isRungs = /rung/i.test(p.name);
-          const mesh = new T.Mesh(p.geo, isRungs ? matRungs : matInner);
+          const mesh = tagDecor(new T.Mesh(p.geo, isRungs ? matRungs : matInner));
           mesh.name = 'helixAnnex1030-' + p.name;
           mesh.castShadow = false; mesh.receiveShadow = false;
-          mesh.userData.decor800 = true; mesh.userData.noRay = true; mesh.userData.decor = true; mesh.userData.noGrab = true;
           helixGrp.add(mesh);
 
           const silMesh = new T.Mesh(p.geo, silMat);
           silGrp.add(silMesh);
           tris += p.geo.index ? p.geo.index.count / 3 : p.geo.attributes.position.count / 3;
         }
+
+        // 63 tiny warm-white LED emitters tucked hidden into the back corner of the triangular outer spine
+        // (parented to helixGrp so they rotate with the sculpture; hidden from outside views by the spine walls)
+        const beadGeo = new T.SphereGeometry(0.006, 6, 5);
+        const beadMat = new T.MeshBasicMaterial({ color: 0xfff0cc, toneMapped: false });
+        const spineLeds = tagDecor(new T.InstancedMesh(beadGeo, beadMat, ROOM.rungs));
+        spineLeds.name = 'helixAnnex1030-spine-leds';
+        const m4 = new T.Matrix4(), q0 = new T.Quaternion(), sc1 = new T.Vector3(1, 1, 1), pV = new T.Vector3();
+        for (let k = 0; k < ROOM.rungs; k++) {
+          const yRaw = 0.1270 + k * 0.05079;
+          const phiLed = LED_PHI0 + k * DPHI;
+          pV.set(Math.cos(phiLed) * LED_R_RAW, yRaw, Math.sin(phiLed) * LED_R_RAW);
+          m4.compose(pV, q0, sc1);
+          spineLeds.setMatrixAt(k, m4);
+        }
+        spineLeds.instanceMatrix.needsUpdate = true;
+        helixGrp.add(spineLeds);
 
         root.add(helixGrp);
         st.loaded = true; st.loading = false; st.tris = tris;
@@ -686,6 +783,11 @@
       if (vis) {
         st.frames++;
         wallUniforms.uTime.value += dt;
+        if (spinOn && helixGrp) {
+          spinAngle = (spinAngle + OMEGA * dt) % (Math.PI * 2);
+          helixGrp.rotation.y = spinAngle;
+          wallUniforms.uSpin.value = spinAngle;
+        }
       }
     })();
 

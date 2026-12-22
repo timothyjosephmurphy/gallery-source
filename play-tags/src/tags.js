@@ -311,7 +311,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
   const GATE = { pos: new THREE.Vector3(0, -400, 400), n: new THREE.Vector3(0, 0, -1), w: 1.5, h: 2.6 }; // hyperspace realm slipgate: parked out of reach (the museum gates are on the core wall)
   const ROOMS_UI = W.rooms.filter(r => r.kind === 'room').map(r => ({ id: r.id, title: r.label, ...r.bounds }));
   const roomObj = new Map(W.rooms.map(r => [r.id, { id: r.id === 'hub' ? 'central' : r.id, title: r.label, ...r.bounds }])); // the core calls the hologram's room 'central'
-  const roomAt = (x, z) => roomObj.get(W.roomAt(x, z).id);
+  const roomAt = (x, z) => { const r = W.roomAt(x, z); return roomObj.get(r.id) || { id: r.id === 'hub' ? 'central' : r.id, title: r.label, ...r.bounds }; };
   // ---- hooks for the helper modules (HOOKS.md)
   // #275 sightline rule: viewing wedges from the court/room centre, the main paths and standing spots to every artwork
   let sightSegs = null;
@@ -399,6 +399,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
             const o = { clientX: r.left + h.uv.x * r.width, clientY: r.top + (1 - h.uv.y) * r.height, bubbles: true, pointerId: 1, isPrimary: true, button: 0 };
             cv.dispatchEvent(new PE('pointerdown', o)); cv.dispatchEvent(new PE('pointerup', o)); cv.dispatchEvent(new dance.frame.contentWindow.MouseEvent('click', o)); window.__neuralDance.taps = (window.__neuralDance.taps || 0) + 1; } catch (err) { console.warn('[neural-dance] tap', err); } } } }, true); }
     mm = createMinimap({ rooms: W.rooms, doors: hooks.doors, checkout: { x: 0, z: 0, width: 3.2 }, getPlayer: () => game.player(), key: 'n' }); // #323: the checkout fountain is marked on the minimap
+    hooks.minimap = mm;
     if (MUSEUM.plainCourts) { const g = new THREE.Mesh(new THREE.CircleGeometry(60, 48), new THREE.MeshStandardMaterial({ color: 0x5f8f45, roughness: 1, metalness: 0 })); g.rotation.x = -Math.PI / 2; g.position.set(-8, 0.002, 8); g.name = 'lawn284'; scene.add(g); } // #284: plain green courts (under the room floors and the pavilion marble)
     stub.parent && stub.parent.remove(stub); // garden module replaces the stand-in fountains and beds
     const domes = buildDomes(hooks), gd = MUSEUM.plainCourts ? { group: null, fountains: [] } : buildGarden(hooks); /* #284: plain green courts: no trees, beds, ivy, fountains */ for (const m of [domes, gd]) if (m.group && !m.group.parent) scene.add(m.group); garden = { domes, garden: gd }; hooks.garden = garden;
