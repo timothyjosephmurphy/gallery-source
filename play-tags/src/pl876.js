@@ -15,7 +15,8 @@ export function createPL876({ renderer, camera, paintings, BASE, sharp, LOW, PLA
   const KEEP = [0, 25, 10, 4.5];
   const NM = ['tiny', 'base', 'hi', 'max'];
   const list = [], Q = [[], [], [], []], act = [0, 0, 0, 0], upQ = [];
-  const st = { loads: [0, 0, 0, 0], fails: [0, 0, 0, 0], evict: 0, down: 0, up: 0, uploads: 0, ib: 0, img: 0, lat: [], peakMB: 0, skipBudget: 0 };
+  const st = { loads: [0, 0, 0, 0], fails: [0, 0, 0, 0], evict: 0, down: 0, up: 0, uploads: 0, ib: 0, img: 0, lat: [], peakMB: 0, skipBudget: 0, fadedIn: 0 };
+  const fades = [], phCol = new THREE.Color(PLACEHOLDER), whiteCol = new THREE.Color(0xffffff);
   let bytes = 0, IB = null;
   const est = (w, h) => w * h * 4 * 1.33;
   const camP = camera.position, fw = new THREE.Vector3(), tv = new THREE.Vector3();
@@ -123,7 +124,7 @@ export function createPL876({ renderer, camera, paintings, BASE, sharp, LOW, PLA
   function setMap(p, b) {
     const t = p.tx[b]; if (!t) return;
     const m = p.mesh.material;
-    if (m.map !== t) { const f = !m.map; m.map = t; m.color.set(0xffffff); if (f) m.needsUpdate = true; }
+    if (m.map !== t) { const f = !m.map; m.map = t; if (f) { m.color.copy(phCol); m.needsUpdate = true; fades.push({ m, t0: performance.now(), dur: 360 }); p.fadedIn = true; st.fadedIn++; } else m.color.set(0xffffff); }
     p.shown = b;
     p.baseTex = p.tx[1] || p.tx[0];
     p.hiTex = p.tx[3] || p.tx[2] || null;
@@ -188,6 +189,14 @@ export function createPL876({ renderer, camera, paintings, BASE, sharp, LOW, PLA
 
   function upFrame() {
     requestAnimationFrame(upFrame);
+    if (fades.length) {
+      const now = performance.now();
+      for (let i = fades.length - 1; i >= 0; i--) {
+        const f = fades[i], k = Math.min(1, (now - f.t0) / f.dur), e = 1 - Math.pow(1 - k, 3);
+        f.m.color.copy(phCol).lerp(whiteCol, e);
+        if (k >= 1) { f.m.color.set(0xffffff); fades.splice(i, 1); }
+      }
+    }
     let small = 0, big = 0;
     while (upQ.length && small < 4 && big < 1) {
       const it = upQ.shift(), p = it.p, b = it.b;

@@ -211,7 +211,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
   const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
   const proxied = u => u.replace('https://img.tjm.art/', import.meta.env.BASE_URL + 'img/').replace('https://tjm.art/', import.meta.env.BASE_URL + 'tjm/');
   // #272: on the low tier the big mural textures wait until the first playable frame (plaques still load at once)
-  const afterPlayable = f => { if (!LOW) return f(); const t0 = performance.now(); (function w() { const g = window.game; if (g && (g.fps > 0 || window.__auditNoRender || performance.now() - t0 > 8000)) setTimeout(f, 300); else setTimeout(w, 100); })(); };
+  const afterPlayable = f => { const t0 = performance.now(); (function w() { const g = window.game; if (g && ((window.__frames || 0) >= 1 || g.fps > 0 || window.__auditNoRender || performance.now() - t0 > 4000)) setTimeout(f, LOW ? 200 : 50); else setTimeout(w, 50); })(); };
   const SCAN_MURALS = ['cormorant-presiding-over-sunset-on-puget-sound'], scanMurals = []; // #765
   const murals = [], report = { murals: [] }; let dance = null;
   for (const a of W.art.filter(a => a.src && a.kind !== 'painting' && a.kind !== 'plaque')) {
@@ -413,8 +413,8 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
     try { c296 = installCourtyard296({ game, W, root, low: LOW, T }); } catch (e) { console.warn('[c296]', e); window.__c296 = Object.assign(window.__c296 || {}, { err: String(e) }); }
     hooks.allColliders = () => W.colliders.map(c => ({ x: c.x, z: c.z, r: c.r, kind: c.kind }));
     const sound = gd.sound || createFountainSound(MUSEUM.plainCourts ? (T.courtyards.length ? T.courtyards : [{ center: [0, 0] }] /* #774 honeycomb: no courts, ambience from the pavilion */).map(c => ({ x: c.center[0], z: c.center[1], r: 1 })) /* soft courtyard ambience, so mute still has something to silence */ : gd.fountains || [], () => !!(game.holo && game.holo.muted)); hooks.sound = sound;
-    const go = () => { try { sound.start(); } catch (e) {} removeEventListener('pointerdown', go); removeEventListener('touchstart', go); }; // only from a user tap
-    addEventListener('pointerdown', go); addEventListener('touchstart', go, { passive: true }); compileFirst(game); }
+    const go = () => { try { sound.start(); } catch (e) {} removeEventListener('pointerdown', go); removeEventListener('touchstart', go); removeEventListener('keydown', go); }; // #1051: start audio on first natural gesture
+    addEventListener('pointerdown', go); addEventListener('touchstart', go, { passive: true }); addEventListener('keydown', go); compileFirst(game); }
   // museum-eggs places props from rectangular-room doors; on hex rooms, move any egg that landed in a doorway or on a walk lane
   const moved = new WeakSet(); report.eggsMoved = [];
   // #269: eggs (e.g. the money printer) keep clear of doors, paths, walls and a deep (3 m) viewing zone in front of every work
@@ -459,8 +459,6 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
       try { r.compile(scene, cam); } catch (e) { window.__tagsPrewarm.err = (window.__tagsPrewarm.err || 0) + 1; if (!prewarm.w) { prewarm.w = 1; console.warn('[tagsPrewarm] compile slice failed, continuing', e && e.message || e); } } for (const [o, v] of vis) o.visible = v; window.__tagsPrewarm.done = Math.min(i, reps.length);
       (window.requestIdleCallback || (cb => setTimeout(cb, 16)))(step, { timeout: 120 }); };
     afterPlayable(() => setTimeout(step, 1500)); } // only after the first playable frame
-  let hold = false; function compileFirst(game) { const r = game.renderer, cam = game.camera; if (!r || !cam || !r.compileAsync) return;
-    const par = r.extensions && r.extensions.has && r.extensions.has('KHR_parallel_shader_compile'); if (!par && LOW) { prewarm(game); return; } hold = true; const t0 = performance.now();
-    const done = () => { if (!hold) return; hold = false; window.__tagsCompileMs = Math.round(performance.now() - t0); }; r.compileAsync(scene, cam).then(done, done); setTimeout(done, 8000); }
+  let hold = false; function compileFirst(game) { /* #1051: never hold the first frame; render visible geometry immediately and prewarm offscreen materials in idle slices */ window.__tagsCompileMs = 0; prewarm(game); }
   return { holding: () => hold || !!window.__auditNoRender, compileFirst, W, PIT, NAVE, NAVE_SIGNS, CHK, GATE, ROOMS_UI, roomAt, walkable: W.walkable, buildGates: () => { gatesBuilt = buildGates(); hooks.niches = gatesBuilt; hooks.gates = []; }, finish, update, hooks, tier };
 }

@@ -931,13 +931,44 @@ const hitTargets = () => paintings.filter(p => p.state === 'wall' && p.group.vis
 // ---- controls (from starter) ----
 const controls = new PointerLockControls(camera, document.body);
 const start = document.getElementById('start');
+//#if tags
+{ /* #1051: instant entry — no #start overlay, immediate WASD/drag-to-look/touch, pointer lock on first natural click */
+  if (start) { start.style.display = 'none'; start.addEventListener('click', () => { if (matchMedia('(pointer:coarse)').matches) start.style.display = 'none'; else controls.lock(); }); }
+  controls.addEventListener('lock', () => { if (start) start.style.display = 'none'; });
+  controls.addEventListener('unlock', () => { if (start) start.style.display = 'none'; });
+  window.__noEnter783 = 1;
+  if (!matchMedia('(pointer:coarse)').matches) {
+    let drag1051 = null;
+    canvas.addEventListener('mousedown', e => {
+      if (controls.isLocked || e.button !== 0 || window.__reading || (window.__museumPause && window.__museumPause.open)) return;
+      drag1051 = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
+    });
+    addEventListener('mousemove', e => {
+      if (!drag1051 || controls.isLocked) { drag1051 = null; return; }
+      const dx = e.clientX - drag1051.x, dy = e.clientY - drag1051.y;
+      if (!drag1051.moved && Math.hypot(e.clientX - drag1051.sx, e.clientY - drag1051.sy) >= 5) drag1051.moved = true;
+      if (drag1051.moved) {
+        const eu = new THREE.Euler(0, 0, 0, 'YXZ').setFromQuaternion(camera.quaternion);
+        eu.y -= dx * 0.004;
+        eu.x = Math.max(-1.4, Math.min(1.4, eu.x - dy * 0.004));
+        camera.quaternion.setFromEuler(eu);
+      }
+      drag1051.x = e.clientX; drag1051.y = e.clientY;
+    });
+    addEventListener('mouseup', () => {
+      if (!drag1051) return;
+      const wasDrag = drag1051.moved;
+      drag1051 = null;
+      if (!wasDrag && !controls.isLocked && !window.__reading && !(window.__museumPause && window.__museumPause.open)) {
+        try { controls.lock(); } catch (_) {}
+      }
+    });
+  }
+}
+//#elif play orsay bilbao uffizi gugg-ny splat
 start.addEventListener('click', () => { if (matchMedia('(pointer:coarse)').matches) start.style.display = 'none'; else controls.lock(); });
 controls.addEventListener('lock', () => start.style.display = 'none');
 controls.addEventListener('unlock', () => { if (!window.__test && !window.__reading) start.style.display = 'flex'; });
-//#if tags
-{ /* #783 (TJ): open with controls active, no CLICK TO ENTER gate. Hide #start once loaded; an unlock never brings it back (index.html gates hint + body click re-acquire look). */
-  controls.addEventListener('unlock', () => { start.style.display = 'none'; });
-  const t0783 = performance.now(), hide783 = () => { const p = document.getElementById('tags-progress'); if (window.game && ((p && p.classList.contains('done')) || performance.now() - t0783 > 15000)) { start.style.display = 'none'; window.__noEnter783 = 1; return; } requestAnimationFrame(hide783); }; requestAnimationFrame(hide783); }
 //#endif
 const BOOK_DEFS = [
 //#if play orsay bilbao uffizi
@@ -1031,7 +1062,7 @@ function goFullscreen() {
   setTimeout(() => document.body.classList.add('portraitok'), 3000); } } // #208: never leave a phone stuck behind the overlay
 function lockLandscape() { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }
 addEventListener('touchend', goFullscreen, { once: false, passive: true });
-start.addEventListener('click', goFullscreen);
+if (start) start.addEventListener('click', goFullscreen);
 
 // ---- weapons / HUD ----
 let grav = null, tools = null, move = null; const TFIRE = ['THROW', 'SCAN', 'GRAB'];
@@ -1255,13 +1286,13 @@ gotoSel.innerHTML = '<option value="">Go to a painting…</option>' + [{ id: 'na
 //#elif bilbao
 gotoSel.innerHTML = '<option value="">Go to a painting…</option>' + [{ id: 'nave', title: 'Atrium' }, { id: 'fish', title: 'Gallery 104 · The Fish' }, ...ROOMS].map(r => `<optgroup label="${esc(r.title)}">` + paintings.filter(p => p.room === r.id).map(p => `<option value="${p.i}">${esc(p.data.title)}</option>`).join('') + '</optgroup>').join('');
 //#elif tags
-gotoSel.innerHTML = '<option value="">Go to a painting…</option>' + TAGS.ROOMS_UI.map(r => `<optgroup label="${esc(r.title)}">` + paintings.filter(p => p.room === r.id).map(p => `<option value="${p.i}">${esc(p.data.title)}</option>`).join('') + '</optgroup>').join('');
+if (gotoSel) gotoSel.innerHTML = '<option value="">Go to a painting…</option>' + TAGS.ROOMS_UI.map(r => `<optgroup label="${esc(r.title)}">` + paintings.filter(p => p.room === r.id).map(p => `<option value="${p.i}">${esc(p.data.title)}</option>`).join('') + '</optgroup>').join('');
 //#elif uffizi
 gotoSel.innerHTML = '<option value="">Go to a painting…</option>' + [{ id: 'nave', title: 'The Tribuna' }, { id: 'fish', title: 'The Corridors' }, ...ROOMS].map(r => `<optgroup label="${esc(r.title)}">` + paintings.filter(p => p.room === r.id).map(p => `<option value="${p.i}">${esc(p.data.title)}</option>`).join('') + '</optgroup>').join('');
 //#elif gugg-ny splat
 gotoSel.innerHTML = '<option value="">Go to a painting…</option>' + [ROT, ...ROOMS].map(r => `<optgroup label="${esc(r.title)}">` + paintings.filter(p => p.room === r.id).map(p => `<option value="${p.i}">${esc(p.data.title)}</option>`).join('') + '</optgroup>').join('');
 //#endif
-['click', 'mousedown', 'touchstart'].forEach(ev => gotoSel.addEventListener(ev, e => e.stopPropagation()));
+if (gotoSel) ['click', 'mousedown', 'touchstart'].forEach(ev => gotoSel.addEventListener(ev, e => e.stopPropagation()));
 { const hb = document.createElement('a'); hb.id = 'homebtn'; hb.href = 'https://tjm.art/'; hb.setAttribute('aria-label', 'Back to the tjm.art homepage'); hb.title = 'Back to tjm.art';
   hb.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z"/></svg><span>Home</span>';
   document.body.appendChild(hb);
@@ -1281,8 +1312,8 @@ function goTo(i) {
   const eu = new THREE.Euler(0, 0, 0, 'YXZ').setFromQuaternion(camera.quaternion); eu.z = 0; camera.quaternion.setFromEuler(eu);
   vel.set(0, 0, 0); updateNearby(); say(p.data.title.toUpperCase());
 }
-gotoSel.addEventListener('change', () => { if (gotoSel.value === '') return; goTo(+gotoSel.value); gotoSel.value = '';
-  if (matchMedia('(pointer:coarse)').matches) start.style.display = 'none'; else controls.lock(); });
+if (gotoSel) gotoSel.addEventListener('change', () => { if (gotoSel.value === '') return; goTo(+gotoSel.value); gotoSel.value = '';
+  if (matchMedia('(pointer:coarse)').matches) { if (start) start.style.display = 'none'; } else controls.lock(); });
 
 // ---- labels: sharp HTML overlay, sized to the world, faded with distance ----
 const _v = new THREE.Vector3();
@@ -1523,7 +1554,7 @@ let prev = performance.now();
 let swarmCount = 0, pendingChaos = false, chaosActive = false, lastChaos = null;
 const chaos = createChaos({ scene, camera, renderer, makeElf, animateElf, elfUniforms, say, canvas, floorY: floorH });
 function startChaos() { pendingChaos = false; chaosActive = true; controls.enabled = false; chaos.start(); document.body.classList.add('chaos'); }
-if (new URLSearchParams(location.search).get('chaos') === '1') setTimeout(() => { window.__test = 1; start.style.display = 'none'; camera.position.set(0, EYE + floorH(0, 0), 0); startChaos(); }, 800);
+if (new URLSearchParams(location.search).get('chaos') === '1') setTimeout(() => { window.__test = 1; if (start) start.style.display = 'none'; camera.position.set(0, EYE + floorH(0, 0), 0); startChaos(); }, 800);
 const portraitMQ = matchMedia('(orientation: portrait) and (pointer: coarse)');
 function loop() {
   requestAnimationFrame(loop);
@@ -1551,7 +1582,11 @@ function loop() {
   if ((window.game && window.game.freeze) || window.__reading || (window.__museumPause && window.__museumPause.open)) {} else if (fall) {} else if (swarm && !swarm.chase) { updateSwarm(dt); } else { if (swarm && swarm.chase) updateChase(dt);
   vel.x -= vel.x * 10 * dt; vel.z -= vel.z * 10 * dt;
   const fz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - touchMove.y;
+  //#if tags
+  const fx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touchMove.x;
+//#elif play orsay bilbao uffizi gugg-ny splat
   const fx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + touchMove.x;
+//#endif
   { const sm = move ? move.speedMul(fx, fz) : 1; vel.z += Math.max(-1, Math.min(1, fz)) * 60 * sm * dt; vel.x += Math.max(-1, Math.min(1, fx)) * 60 * sm * dt; }
   const prevPos = camera.position.clone();
   controls.moveRight(vel.x * dt); controls.moveForward(vel.z * dt);
@@ -1700,7 +1735,7 @@ function loop() {
 //#elif play orsay bilbao uffizi gugg-ny splat
   pipeline.render(); renderer.setRenderTarget(null); renderer.clearDepth(); if (!window.__reading && !window.__tourHud) renderer.render(vmScene, vmCam);
 //#endif
-  fpsTick(now); adaptive(now, start.style.display === 'none' && !document.hidden);
+  fpsTick(now); adaptive(now, (!start || start.style.display === 'none') && !document.hidden);
   window.__frames = (window.__frames || 0) + 1; // read by the black-screen watchdog in index.html
 }
 //#if play
@@ -1772,10 +1807,10 @@ window.game = { get move() { return move; }, get weapon() { return weapon; }, ge
   const g = paintings[i].group; const n = new THREE.Vector3(0, 0, 1).applyQuaternion(g.quaternion);
 //#if play orsay bilbao uffizi tags
   camera.position.copy(g.position).addScaledVector(n, dist); camera.position.y = EYE + floorH(camera.position.x, camera.position.z); camera.lookAt(g.position.x, g.position.y, g.position.z); updateNearby(true); // test hook: refresh visibility after the jump
-}, view: (x, z, tx, tz) => { camera.position.set(x, EYE + floorH(x, z), z); camera.lookAt(tx, EYE, tz); updateNearby(true); }, saveState: () => saveState(), hideStart: () => { window.__test = 1; start.style.display = 'none'; } };
+}, view: (x, z, tx, tz) => { camera.position.set(x, EYE + floorH(x, z), z); camera.lookAt(tx, EYE, tz); updateNearby(true); }, saveState: () => saveState(), hideStart: () => { window.__test = 1; if (start) start.style.display = 'none'; } };
 //#elif gugg-ny splat
   camera.position.copy(g.position).addScaledVector(n, dist); curH = floorNear(camera.position.x, camera.position.z, g.position.y - 1.7); camera.position.y = EYE + curH; camera.lookAt(g.position.x, g.position.y, g.position.z); updateNearby(true);
-}, view: (x, z, tx, tz, h = 0, ty) => { curH = floorNear(x, z, h); camera.position.set(x, EYE + curH, z); camera.lookAt(tx, ty === undefined ? EYE + curH : ty, tz); updateNearby(true); }, hideStart: () => { window.__test = 1; start.style.display = 'none'; } };
+}, view: (x, z, tx, tz, h = 0, ty) => { curH = floorNear(x, z, h); camera.position.set(x, EYE + curH, z); camera.lookAt(tx, ty === undefined ? EYE + curH : ty, tz); updateNearby(true); }, hideStart: () => { window.__test = 1; if (start) start.style.display = 'none'; } };
 //#endif
 //#if splat
 // #212 picker hooks (splat rooms only): bring any catalog painting into the scene / take it out again (local only, nothing is saved)
