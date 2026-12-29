@@ -115,43 +115,54 @@ export function createGravGun(o) {
   const serialize = () => { const moves = {}; paintings.forEach(p => { if (p.moved && p.state === 'wall') { const d = p.data; moves[d.id] = { x: +d.x.toFixed(3), y: +d.y.toFixed(3), z: +d.z.toFixed(3), ix: d.ix, iz: d.iz, room: d.room, wall: d.wall }; } }); return { v: 1, gallery, moves }; };
   // Bitcoiners re-hang (TJ, Dec 28 2026: "These paintings are all clustered... smooth them out across the wall and balance them nicely").
   // The saved layout of 2026-10-30 moved paintings onto one solid wall of each Bitcoiners room, packed into the middle, with labels beside the frames so labels ran into neighbouring frames.
-  // The saved layout itself is only read (GET), never written. After it is applied, only those two crowded walls are changed.
-  // Paintings on each wall are placed in three eye-level rows, each row spread evenly across the usable wall width, largest painting toward the centre of its row.
-  // Each label stays beside its own painting, centred in the clear gap on its existing side, at the audited label height
+  // The saved layout itself is only read (GET), never written. After it is applied, only those two crowded walls and room-02 wall 2 are changed.
+  // Seven upright Bitcoiners portraits move to one eye-level row on the empty back wall behind the lectern in room-02.
+  // The remaining paintings on each crowded wall are placed in three rows, each row spread evenly across the usable wall width, largest painting toward the centre of its row.
+  // Each label sits beside its own painting, centred in the clear gap, at the audited label height
   // (1.45 m when the painting spans 1.45 m, otherwise the painting centre). Painting sizes are not changed.
-  // The domed hall with the empty wall behind the lectern is room-02 (HUD "BOUNTY OF SATOSHI" when standing in it), a different room, so no paintings are moved there.
   function rehangClustered(paintings) {
     const WALLS = [
-      { room: 'room-10', ix: 0, iz: 1, cx: 24.75, cz: 0, cuts: [6, 11], ys: [2.42, 1.55, 0.78] },
-      { room: 'room-07', ix: 0, iz: -1, cx: 12.375, cz: -7.145, cuts: [5, 11], ys: [2.28, 1.55, 0.86] },
+      { room: 'room-10', ix: 0, iz: 1, cx: 24.75, cz: 0 },
+      { room: 'room-07', ix: 0, iz: -1, cx: 12.375, cz: -7.145 },
     ];
     const HALF = 8.25 / 2, MARGIN = 0.36;
-    for (const W of WALLS) {
-      const ps = paintings.filter(p => p.state === 'wall' && p.data.room === W.room && Math.abs(p.data.ix - W.ix) < 0.01 && Math.abs(p.data.iz - W.iz) < 0.01);
-      if (ps.length < 12) continue; // only the crowded saved-layout walls
-      const tx = W.iz, tz = -W.ix, S = p => p.data.x * tx + p.data.z * tz;
-      const ranked = ps.slice().sort((a, b) => b.data.y - a.data.y || S(a) - S(b));
-      const rows = [ranked.slice(0, W.cuts[0]), ranked.slice(W.cuts[0], W.cuts[1]), ranked.slice(W.cuts[1])];
-      const sc = W.cx * tx + W.cz * tz, lo = sc - HALF + MARGIN, hi = sc + HALF - MARGIN;
-      const labelW = Math.max(0.26, ...ps.map(p => p.plaque ? p.plaque.scale.x : 0.26));
-      const plans = rows.map(row => {
-        const order = row.slice().sort((a, b) => b.data.fw - a.data.fw), slots = new Array(row.length);
-        const mid = Math.floor((row.length - 1) / 2); let a = mid - 1, b = mid + 1;
-        const pos = [mid]; while (pos.length < row.length) { if (a >= 0) pos.push(a--); if (pos.length < row.length && b < row.length) pos.push(b++); }
+    const onWall = (p, W) => p.state === 'wall' && p.data.room === W.room && Math.abs(p.data.ix - W.ix) < 0.01 && Math.abs(p.data.iz - W.iz) < 0.01;
+    const sources = WALLS.map(W => paintings.filter(p => onWall(p, W)));
+    if (sources.some(ps => ps.length < 12)) return; // only the crowded saved-layout walls
+
+    const planRows = (rows, W, margin) => {
+      const tx = W.iz, tz = -W.ix, sc = W.cx * tx + W.cz * tz, lo = sc - HALF + margin, hi = sc + HALF - margin;
+      return rows.map(row => {
+        const order = row.slice().sort((a, b) => (b.data.fw * b.data.fh) - (a.data.fw * a.data.fh) || b.data.fw - a.data.fw);
+        const mid = (row.length - 1) / 2;
+        const pos = row.map((_, i) => i).sort((i, j) => Math.abs(i - mid) - Math.abs(j - mid) || i - j);
+        const slots = new Array(row.length);
         order.forEach((p, i) => { slots[pos[i]] = p; });
         const gap = (hi - lo - slots.reduce((t, p) => t + p.data.fw, 0)) / (slots.length + 1);
-        return { slots, gap };
+        return { slots, gap, lo };
       });
-      if (plans.some(pl => !(pl.gap > labelW + 0.04))) continue; // would not fit at true size with a clear label gap: leave as is
+    };
+    const fits = plans => plans.every(pl => pl.gap > Math.max(0.26, ...pl.slots.map(p => p.plaque ? p.plaque.scale.x : 0.26)) + 0.04);
+    const place = (plans, W, ys) => {
+      const tx = W.iz, tz = -W.ix;
       plans.forEach((pl, ri) => {
-        let x = lo + pl.gap;
+        let x = pl.lo + pl.gap;
         for (const p of pl.slots) {
-          const d = p.data, cs = x + d.fw / 2, ds = cs - S(p);
+          const d = p.data, cs = x + d.fw / 2;
           remember(p);
-          d.x += tx * ds; d.z += tz * ds; d.y = W.ys[ri];
+          if (W.base) {
+            Object.assign(d, { x: W.base[0] + tx * (cs - (W.base[0] * tx + W.base[1] * tz)), z: W.base[1] + tz * (cs - (W.base[0] * tx + W.base[1] * tz)), ix: W.ix, iz: W.iz, room: W.room, wall: W.wall });
+            p.room = W.room;
+            p.group.rotation.set(0, Math.atan2(W.ix, W.iz), 0);
+            p.moved = true;
+          } else {
+            const ds = cs - (d.x * tx + d.z * tz);
+            d.x += tx * ds; d.z += tz * ds;
+          }
+          d.y = ys[ri];
           p.group.position.set(d.x, d.y, d.z);
           if (p.plaque && d.plaqueAt) {
-            const side = p.plaque.position.x < 0 ? -1 : 1;
+            const side = !W.base && p.plaque.position.x < 0 ? -1 : 1;
             const fh = d.fh || d.h;
             const spans = d.y - fh / 2 <= 1.45 && 1.45 <= d.y + fh / 2;
             const ly = spans ? 1.45 - d.y : 0;
@@ -160,7 +171,48 @@ export function createGravGun(o) {
           x += d.fw + pl.gap;
         }
       });
+    };
+
+    // room-02 wall 2: solid wall between doors on walls 1 and 3. Wider margins keep the row and its labels clear of the corners and doors.
+    const HALL = { room: 'room-02', wall: 2, ix: 0.866, iz: -0.5, cx: 12.375, cz: 7.145 };
+    HALL.base = [HALL.cx - HALL.ix * 7.1147, HALL.cz - HALL.iz * 7.1147];
+    const HALL_IDS = new Set([
+      'book-art-a26ad79970ed645ce1a9',   // Brekkie @BVBTC (room-10)
+      'book-art-c04c7e48687fe35e65f5',   // Maya Parbhoe @MayaPar25 (room-10)
+      'book-art-b38b9ae1893908d604da',   // Alejandra Guajardo @MissBitcoin_sv (room-10)
+      'painting-portrait-in-gold',       // Dorian Nakamoto (room-07)
+      'book-art-044d157c01c7bb07eeab',   // Carla @carlabitcoin (room-07)
+      'book-art-6ef848d3ccb6b48184ab',   // Walker @WalkerAmerica (room-07)
+      'book-art-4a0bb9cdd6c404c4e77c',   // Scarlette Melon @Scarlette_melon (room-07)
+    ]);
+    let hall = [];
+    if (!paintings.some(p => onWall(p, HALL))) {
+      const picked = sources.flat().filter(p => HALL_IDS.has(p.data.id));
+      if (picked.length === HALL_IDS.size) {
+        const hp = planRows([picked], HALL, 0.55);
+        if (fits(hp)) { hall = picked; place(hp, HALL, [1.5]); }
+      }
     }
+    const moved = new Set(hall);
+    WALLS.forEach((W, wi) => {
+      const ps = sources[wi].filter(p => !moved.has(p));
+      const tx = W.iz, tz = -W.ix, S = p => p.data.x * tx + p.data.z * tz;
+      const ranked = ps.slice().sort((a, b) => b.data.y - a.data.y || S(a) - S(b));
+      const n = ranked.length, base = Math.floor(n / 3), rem = n % 3;
+      // balanced rows: one extra painting in the top row first, then the bottom row
+      const counts = [base + (rem > 0 ? 1 : 0), base, base + (rem > 1 ? 1 : 0)];
+      const rows = [ranked.slice(0, counts[0]), ranked.slice(counts[0], counts[0] + counts[1]), ranked.slice(counts[0] + counts[1])];
+      const plans = planRows(rows, W, MARGIN);
+      if (!fits(plans)) return; // would not fit at true size with a clear label gap: leave as is
+      // stack the three rows around eye level with equal clear gaps, based on the tallest frame in each row
+      const hs = rows.map(row => Math.max(...row.map(p => p.data.fh || p.data.h)));
+      const vgap = Math.max(0.12, Math.min(0.22, (2.3 - hs.reduce((t, h) => t + h, 0)) / 2));
+      const top = 1.55 + (hs[0] + hs[1] + hs[2] + 2 * vgap) / 2;
+      const ys = [top - hs[0] / 2, 0, 0];
+      ys[1] = ys[0] - hs[0] / 2 - vgap - hs[1] / 2;
+      ys[2] = ys[1] - hs[1] / 2 - vgap - hs[2] / 2;
+      place(plans, W, ys);
+    });
   }
   function apply(layout) { let n = 0; const mv = (layout && layout.moves) || {}; for (const id in mv) { const p = paintings.find(q => q.data.id === id), m = mv[id]; if (!p || p.state !== 'wall' || ![m.x, m.y, m.z, m.ix, m.iz].every(Number.isFinite)) continue; remember(p);
       Object.assign(p.data, { x: m.x, y: m.y, z: m.z, ix: m.ix, iz: m.iz, room: m.room || p.data.room, wall: m.wall || p.data.wall }); p.room = p.data.room; p.group.position.set(m.x, m.y, m.z); p.group.rotation.set(0, Math.atan2(m.ix, m.iz), 0); p.moved = true; n++; }
