@@ -1847,5 +1847,5 @@ window.__museumCart = { count: () => cart.length, go: () => goCheckout('cart but
 { const f = new THREE.Vector3(); window.game.player = () => { camera.getWorldDirection(f); return { x: camera.position.x, z: camera.position.z, y: camera.position.y, yaw: Math.atan2(f.x, f.z) }; }; }
 TAGS.finish(window.game);
 // #267 guided tour: only galleries whose museum.config sets MUSEUM.tour (the tag gallery) load it
-import('./museum.config.js').then(({ MUSEUM }) => { if (MUSEUM.tour) import('./tour.js').then(m => m.installTour(window.game)).catch(e => console.warn('[tour]', e)); });
+import('./museum.config.js').then(({ MUSEUM }) => { if (MUSEUM.tour) import('./tour.js').then(m => m.installTour(window.game)).catch(e => console.warn('[tour]', e)); else import('./guideSkin.js').then(m => m.installGuideSkin()).catch(e => console.warn('[guide]', e)); }); // #1057: keep the ostrich guide without the tour
 //#endif
