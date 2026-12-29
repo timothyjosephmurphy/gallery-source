@@ -348,6 +348,13 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
       } catch (e) { console.warn('[480 merge]', e); S.err = String(e); hid.forEach(o => { o.visible = true; }); scene.traverse(o => { if (o.name === 'anon480Merge') o.visible = false; }); } };
     name478(); merge480(); afterPlayable(() => { name478(); merge480(); });
     { const NL = new Set(T.noLamp788 || []); let n = 0; for (const p of game.paintings || []) if (p.group && p.data && NL.has(p.data.id)) for (const ch of p.group.children) if (ch.isMesh && ch.name === 'hang478Part' && ch !== p.plaque) { ch.visible = false; n++; } window.__noLamp788 = n; } // #788 (#740): Ridges wall: no light pools / lamp bars
+    // Dec 28 2026 (TJ): "Remove the blank plaques for now." The blank, textless picture-lamp bars above the frames are hidden.
+    // Restore: set SHOW_BLANK_PLAQUES = true, or open the gallery with ?plaques=1. Nothing is deleted.
+    const SHOW_BLANK_PLAQUES = false;
+    try { const show = SHOW_BLANK_PLAQUES || new URLSearchParams(location.search).get('plaques') === '1'; let n = 0;
+      if (!show) for (const p of game.paintings || []) { const g = p.group; if (!g) continue; for (const ch of g.children) if (ch.isMesh && ch.name === 'hang478Part' && ch !== p.plaque && ch.material && ch.material.blending !== THREE.AdditiveBlending && ch.position.y > p.data.fh / 2) { if (ch.visible) n++; ch.visible = false; } }
+      window.__blankPlaques = { shown: show, hidden: n };
+    } catch (e) { console.warn('[blank plaques]', e); }
     // #479: hang478Part light pools + lamp bars (same unit geo + shared poolMat/lampMat, ~2 per painting) -> ONE InstancedMesh per geo+material.
     // Originals stay in their painting groups but hidden (raycast, transforms, lifts untouched); each frame an instance copies its source's matrixWorld,
     // or collapses to zero scale when the source (or an ancestor, e.g. the distance-culled group) is hidden. Instances do not raycast. Fail soft: originals back on.

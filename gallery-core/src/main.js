@@ -822,7 +822,12 @@ CATALOG.paintings.forEach((data, i) => {
 //#elif gugg-ny splat
   const p = { data, group, mesh, frame, bar, state: 'wall', i, w: fw, h: fh, room: data.room };
 //#endif
-  const plq = plaqueMesh(data.title, (cap ? cap + ' · ' : '') + st, data.status === 'sold' ? '#a3241a' : data.status === 'available' ? '#8a4a10' : null, data.status === 'sold');
+  let labelTitleGal28 = data.title;
+  //#if tags
+  // Dec 28 2026 (TJ): drop the leading "TJ " artist prefix from painting labels (shop titles carry it too). Only a leading "TJ " is removed, so "Son TJ Sedona" is unchanged.
+  if (typeof labelTitleGal28 === 'string' && labelTitleGal28.startsWith('TJ ')) labelTitleGal28 = labelTitleGal28.slice(3);
+  //#endif
+  const plq = plaqueMesh(labelTitleGal28, (cap ? cap + ' · ' : '') + st, data.status === 'sold' ? '#a3241a' : data.status === 'available' ? '#8a4a10' : null, data.status === 'sold');
   plq.position.set(0, -fh / 2 - 0.044 - PLAQUE_H / 2, 0.012); group.add(plq); p.plaque = plq;
 //#if tags
   if (data.plaqueAt) { const q = data.plaqueAt; plq.position.set((q.x - data.x) * data.iz - (q.z - data.z) * data.ix, (q.y || 1.45) - data.y, 0.012); /* #292: beside its own painting */ plq.scale.set(q.w, q.w * PLAQUE_H / PLAQUE_W, 1); } else plq.visible = false; // temple 2x2 shares one plaque
