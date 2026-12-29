@@ -938,6 +938,15 @@ const start = document.getElementById('start');
   controls.addEventListener('unlock', () => { if (start) start.style.display = 'none'; });
   window.__noEnter783 = 1;
   if (!matchMedia('(pointer:coarse)').matches) {
+    let keyLockTried = false;
+    addEventListener('keydown', e => {
+      if (keyLockTried || !e.isTrusted || e.repeat || e.ctrlKey || e.metaKey || e.altKey || ['Escape','Tab','Shift','Control','Alt','Meta'].includes(e.key)) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(t.tagName))) return;
+      keyLockTried = true;
+      if (controls.isLocked || document.pointerLockElement || window.__reading || window.__fallback || window.__gateLeft || (window.__museumPause && window.__museumPause.open)) return;
+      try { const p = document.body.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (_) {}
+    });
     let drag1051 = null;
     canvas.addEventListener('mousedown', e => {
       if (controls.isLocked || e.button !== 0 || window.__reading || (window.__museumPause && window.__museumPause.open)) return;

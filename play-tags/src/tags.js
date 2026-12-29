@@ -413,8 +413,9 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
     try { c296 = installCourtyard296({ game, W, root, low: LOW, T }); } catch (e) { console.warn('[c296]', e); window.__c296 = Object.assign(window.__c296 || {}, { err: String(e) }); }
     hooks.allColliders = () => W.colliders.map(c => ({ x: c.x, z: c.z, r: c.r, kind: c.kind }));
     const sound = gd.sound || createFountainSound(MUSEUM.plainCourts ? (T.courtyards.length ? T.courtyards : [{ center: [0, 0] }] /* #774 honeycomb: no courts, ambience from the pavilion */).map(c => ({ x: c.center[0], z: c.center[1], r: 1 })) /* soft courtyard ambience, so mute still has something to silence */ : gd.fountains || [], () => !!(game.holo && game.holo.muted)); hooks.sound = sound;
-    const go = () => { try { sound.start(); } catch (e) {} removeEventListener('pointerdown', go); removeEventListener('touchstart', go); removeEventListener('keydown', go); }; // #1051: start audio on first natural gesture
-    addEventListener('pointerdown', go); addEventListener('touchstart', go, { passive: true }); addEventListener('keydown', go); compileFirst(game); }
+    const soundEvents = ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click'];
+    const go = () => { try { sound.start(); } catch (e) {} if (sound.playing) for (const n of soundEvents) removeEventListener(n, go); }; // #1051: start audio on first natural gesture; retry on later gestures if the browser deferred audio
+    for (const n of soundEvents) addEventListener(n, go, { passive: true }); compileFirst(game); }
   // museum-eggs places props from rectangular-room doors; on hex rooms, move any egg that landed in a doorway or on a walk lane
   const moved = new WeakSet(); report.eggsMoved = [];
   // #269: eggs (e.g. the money printer) keep clear of doors, paths, walls and a deep (3 m) viewing zone in front of every work
