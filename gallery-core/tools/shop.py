@@ -21,7 +21,10 @@ for p in pj['prints']:
     if p['id'] in live: prints.setdefault(p['productId'], []).append(p)
 out, missing = {}, {'noPrice': [], 'noPrints': []}
 inch = lambda d: [round(d['width'], 2), round(d['height'], 2)]
+# TJ, Dec 31, 2026: Painting #354 (the lion) is completely not for sale: no original and no prints.
+NOT_FOR_SALE = {'archived-painting-354'}
 for pid in sorted(ids):
+    if pid in NOT_FOR_SALE: continue
     e = {}
     if pid in live and live[pid].get('type') is None: e['p'] = live[pid]['amount']
     v = prints.get(pid, [])

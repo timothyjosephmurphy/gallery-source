@@ -26,7 +26,7 @@ for p in L['paintings']:
     u = U.get(p['id'], {})
     P.append({'id': p['id'], 'room': p['room'], 'wall': p['wall'], 'x': p['x'], 'y': p['y'], 'z': p['z'], 'ix': p['ix'], 'iz': p['iz'],
               'w': w, 'h': h, 'iw': W, 'ih': H, 'fw': fw, 'fh': fh, 'photoShape': p['id'] in PHOTO, 's': 1, 'smax': 1, 'title': p['title'], 'url': p['url'],
-              'status': u.get('status', 'nfs'), 'price': None, 'img': f"art/{p['id']}.webp" if p['id'] in ART else local(p['tex']),
+              'status': 'nfs' if p['id'] == 'archived-painting-354' else u.get('status', 'nfs'), 'price': None, 'img': f"art/{p['id']}.webp" if p['id'] in ART else local(p['tex']),
               'hi': u.get('hi') if p['id'] in ART else None, 'plaqueAt': p.get('plaque'), 'set': p.get('set'), 'grid': p.get('grid'), 'stack': p.get('stack'), 'approxSize': p.get('approxSize', False)})
 # re-space a wall row where a photo-shaped work grew: 1-D push apart in wall order (paintings and their plaques)
 import math, collections
