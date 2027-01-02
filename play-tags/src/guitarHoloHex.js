@@ -192,7 +192,7 @@ export function installGuitarHex(root, T, low, W) {
   const ped = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.88, 0.38), pDark); ped.position.y = 0.44;
   const pedBase = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.46), pBrass); pedBase.position.y = 0.03;
   const pedCap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.42), pBrass); pedCap.position.y = 0.895;
-  ctrlGrp.add(ped, pedBase, pedCap);
+  // GAL-38: guitar control plinth removed; the hologram carousel ring stays and is driven from the main panel.
 
   const CW = 512, CH = 384;
   const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
@@ -204,7 +204,7 @@ export function installGuitarHex(root, T, low, W) {
   screen.name = 'guitarPlinthScreen1084';
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.42, 0.03), pBrass);
   frame.position.set(0, 0.995, 0.025); frame.rotation.x = -0.58;
-  ctrlGrp.add(frame, screen);
+  // GAL-38: plinth screen and frame removed.
 
   // Hologram Carousel Ring hovering above the plinth
   const RING_R = 0.54;
@@ -373,7 +373,7 @@ export function installGuitarHex(root, T, low, W) {
       const ci = cardHits[0].object.userData.guitarCardIdx;
       if (typeof ci === 'number') { selectClip(ci, true); return true; }
     }
-    const scrHits = ray.intersectObject(screen, false);
+    const scrHits = []; // GAL-38: plinth screen removed
     if (scrHits.length && scrHits[0].uv) {
       const { x: u, y: v } = scrHits[0].uv;
       for (const hb of hitBoxes) {
@@ -460,7 +460,7 @@ export function installGuitarHex(root, T, low, W) {
     const dx = c.position.x - cx, dz = c.position.z - cz, q = Math.hypot(dx, dz);
     if (q < 0.6 && q > 0) { c.position.x = cx + dx / q * 0.6; c.position.z = cz + dz / q * 0.6; }
     const pdx = c.position.x - PX, pdz = c.position.z - PZ, pq = Math.hypot(pdx, pdz);
-    if (pq < 0.52 && pq > 0) { c.position.x = PX + pdx / pq * 0.52; c.position.z = PZ + pdz / pq * 0.52; }
+    // GAL-38: plinth push-out removed with the plinth.
   };
   requestAnimationFrame(tick);
 

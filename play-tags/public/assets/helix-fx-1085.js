@@ -81,8 +81,8 @@
   const nylonParam = (qs.get('nylon') || '').trim().toLowerCase();
 
   const state = {
-    rgbBulb: true,
-    lightMode: 'rgb-bulb', // 'rgb-bulb' | 'warm-white' | 'rainbow-cycle'
+    rgbBulb: false, // GAL-38: default is the warm projection; RGB bulb stays a switch (?rgb=1)
+    lightMode: 'warm-white', // 'rgb-bulb' | 'warm-white' | 'rainbow-cycle'
     rgbHue: 28,            // degrees 0..360
     rgbBrightness: 1.05,   // 0.2..2.0
     nylonMode: true,
@@ -289,7 +289,7 @@
 
   // --- 5. Register all Batch 1 controls (A + Stages 1-4) into window.helixToggles ---
   registerControl({
-    name: 'rgbBulb', label: 'RGB Smart Bulb', group: 'sculpture', type: 'toggle', default: true,
+    name: 'rgbBulb', label: 'RGB Smart Bulb', group: 'sculpture', type: 'toggle', default: false,
     getter: () => state.rgbBulb,
     setter: v => {
       state.rgbBulb = !!v;
@@ -300,7 +300,7 @@
   });
   registerControl({
     name: 'lightMode', label: 'Lighting Mode', group: 'sculpture', type: 'choice',
-    choices: ['rgb-bulb', 'warm-white', 'rainbow-cycle'], default: 'rgb-bulb',
+    choices: ['rgb-bulb', 'warm-white', 'rainbow-cycle'], default: 'warm-white',
     getter: () => state.lightMode,
     setter: v => {
       if (v === 'warm-white') { state.lightMode = 'warm-white'; state.rgbBulb = false; }
@@ -476,7 +476,24 @@
       '    float v = 0.0;',
       '    float surfWeight = 1.0;',
       '    bool isWall = abs(vNorm.y) < 0.5;',
-      '    if (isWall) {',
+      '    if (uIsDome > 0.5) {',
+      '      // Dome room: classify by height (the curved dome cap has slanted normals) and use the dome projection ranges',
+      '      isWall = vLocal.y > 0.04 && vLocal.y <= uWallH + 0.04;',
+      '      if (vLocal.y <= 0.04) {',
+      '        float fr = clamp((rXZ - uPlinthR) / 3.0, 0.0, 1.0);',
+      '        v = mix(0.04, 0.28, fr);',
+      '        surfWeight = smoothstep(uPlinthR + 0.05, uPlinthR + 0.40, rXZ) * (1.0 - 0.45 * fr) * 0.72;',
+      '        col *= mix(0.32, 1.0, smoothstep(uPlinthR, uPlinthR + 0.25, rXZ));',
+      '      } else if (isWall) {',
+      '        float wy = clamp(vLocal.y / uWallH, 0.0, 1.0);',
+      '        v = mix(0.26, 0.68, wy);',
+      '        surfWeight = smoothstep(0.0, 0.05, wy) * smoothstep(1.0, 0.96, wy);',
+      '      } else {',
+      '        float dy = clamp((vLocal.y - uWallH) / 2.25, 0.0, 1.0);',
+      '        v = mix(0.68, 0.97, dy);',
+      '        surfWeight = smoothstep(0.0, 0.06, dy) * smoothstep(1.0, 0.85, dy) * 0.88;',
+      '      }',
+      '    } else if (isWall) {',
       '      float wy = clamp(vLocal.y / uCeilH, 0.0, 1.0);',
       '      v = mix(0.32, 0.56, wy);',
       '      surfWeight = smoothstep(0.0, 0.05, wy) * smoothstep(1.0, 0.93, wy);',

@@ -84,7 +84,7 @@
     doorW: 1.90, doorH: 2.65,
     portalZ: 3.95, // local +z of exterior entrance face -> world z = -29.45
     plinthH: 0.88, plinthR: 0.34,
-    ctrlLocal: [-1.62, 4.40], // control plinth on the outside apron, to the left of the door
+    ctrlLocal: [-2.22, 4.62], // control plinth on the outside apron, left of the door and clear of the walkway
     targetH: 1.2192,
     rawH: 3.301390655338764,
     rungs: 63,
@@ -724,75 +724,74 @@
     domeRoot.add(ctrlGrp);
 
     const pedMat = new T.MeshStandardMaterial({ color: 0x171a22, metalness: 0.72, roughness: 0.38 });
-    const ped = tagDecor(new T.Mesh(new T.BoxGeometry(0.58, 0.88, 0.38), pedMat)); ped.position.y = 0.44;
-    const pedBase = tagDecor(new T.Mesh(new T.BoxGeometry(0.66, 0.06, 0.46), brassMat)); pedBase.position.y = 0.03;
-    const pedCap = tagDecor(new T.Mesh(new T.BoxGeometry(0.62, 0.03, 0.42), brassMat)); pedCap.position.y = 0.895;
+    const ped = tagDecor(new T.Mesh(new T.BoxGeometry(0.62, 0.80, 0.40), pedMat)); ped.position.y = 0.40;
+    const pedBase = tagDecor(new T.Mesh(new T.BoxGeometry(0.70, 0.06, 0.48), brassMat)); pedBase.position.y = 0.03;
+    const pedCap = tagDecor(new T.Mesh(new T.BoxGeometry(0.66, 0.03, 0.44), brassMat)); pedCap.position.y = 0.815;
     ctrlGrp.add(ped, pedBase, pedCap);
 
-    const SCW = 640, SCH = 520;
+    // GAL-38: larger sculpture console, readable and tappable from standing distance on phone.
+    const SCW = 1024, SCH = 832;
     const sCv = document.createElement('canvas'); sCv.width = SCW; sCv.height = SCH;
     const sCtx = sCv.getContext('2d');
     const sTex = new T.CanvasTexture(sCv); sTex.colorSpace = T.SRGBColorSpace;
-    const sScreen = new T.Mesh(new T.PlaneGeometry(0.56, 0.42), new T.MeshBasicMaterial({ map: sTex, toneMapped: false }));
-    sScreen.position.set(0, 1.03, 0.04); sScreen.rotation.x = -0.58;
+    const sScreen = new T.Mesh(new T.PlaneGeometry(1.16, 0.94), new T.MeshBasicMaterial({ map: sTex, toneMapped: false }));
+    sScreen.position.set(0, 1.20, 0.06); sScreen.rotation.x = -0.50;
     sScreen.name = 'helixPlinthScreen1084';
-    const sFrame = tagDecor(new T.Mesh(new T.BoxGeometry(0.60, 0.46, 0.03), brassMat));
-    sFrame.position.set(0, 1.015, 0.025); sFrame.rotation.x = -0.58;
+    const sFrame = tagDecor(new T.Mesh(new T.BoxGeometry(1.22, 1.00, 0.03), brassMat));
+    sFrame.position.set(0, 1.185, 0.045); sFrame.rotation.x = -0.50;
     ctrlGrp.add(sFrame, sScreen);
 
     const sculptureHits = [];
     function drawSculpturePlinth() {
       sculptureHits.length = 0;
       sCtx.fillStyle = '#0e1118'; sCtx.fillRect(0, 0, SCW, SCH);
-      sCtx.strokeStyle = '#d4ad52'; sCtx.lineWidth = 6; sCtx.strokeRect(4, 4, SCW - 8, SCH - 8);
-      sCtx.fillStyle = '#ffdf88'; sCtx.font = '700 24px Georgia, serif'; sCtx.textAlign = 'center';
-      sCtx.fillText('HELIX LIGHTING CONTROLS', SCW / 2, 36);
+      sCtx.strokeStyle = '#d4ad52'; sCtx.lineWidth = 8; sCtx.strokeRect(5, 5, SCW - 10, SCH - 10);
+      sCtx.fillStyle = '#ffdf88'; sCtx.font = '700 40px Georgia, serif'; sCtx.textAlign = 'center';
+      sCtx.fillText('HELIX LIGHTING CONTROLS', SCW / 2, 58);
 
-      // 5 lighting mode buttons (2 rows)
-      const btnW = 148, btnH = 50, gap = 12;
+      const btnW = 300, btnH = 84, gap = 18;
       for (let i = 0; i < 5; i++) {
         const row = i < 3 ? 0 : 1;
         const col = i < 3 ? i : i - 3;
         const count = row === 0 ? 3 : 2;
         const totalW = count * btnW + (count - 1) * gap;
         const bx = (SCW - totalW) / 2 + col * (btnW + gap);
-        const by = 56 + row * (btnH + 10);
+        const by = 80 + row * (btnH + 14);
         const on = mode === i + 1;
         sCtx.fillStyle = on ? '#3a2d14' : '#181c26';
         sCtx.fillRect(bx, by, btnW, btnH);
         sCtx.strokeStyle = on ? '#ffd860' : '#4a5568';
-        sCtx.lineWidth = on ? 3 : 2; sCtx.strokeRect(bx, by, btnW, btnH);
-        sCtx.fillStyle = on ? '#fff0b8' : '#b8c4d4';
-        sCtx.font = '700 16px system-ui, sans-serif'; sCtx.textAlign = 'center';
-        sCtx.fillText(MODE_LABELS[i], bx + btnW / 2, by + 31);
+        sCtx.lineWidth = on ? 5 : 3; sCtx.strokeRect(bx, by, btnW, btnH);
+        sCtx.fillStyle = on ? '#fff0b8' : '#c8d2e0';
+        sCtx.font = '700 32px system-ui, sans-serif'; sCtx.textAlign = 'center';
+        sCtx.fillText(MODE_LABELS[i], bx + btnW / 2, by + 54);
         sculptureHits.push({ kind: 'mode', val: i + 1, u0: bx / SCW, u1: (bx + btnW) / SCW, v0: 1 - (by + btnH) / SCH, v1: 1 - by / SCH });
       }
 
-      // Every toggle registered with group === 'sculpture' (2-column grid when >4 items)
       const sToggles = helixToggles.list('sculpture');
       const cols = sToggles.length > 4 ? 2 : 1;
       const rows = Math.ceil(sToggles.length / cols);
-      const startY = 180, padX = 20, colGap = 12, rowGap = 8;
+      const startY = 282, padX = 28, colGap = 18, rowGap = 12;
       const rw = (SCW - padX * 2 - colGap * (cols - 1)) / cols;
-      const maxH = Math.min(46, Math.max(26, Math.floor((SCH - startY - 14 - rowGap * Math.max(0, rows - 1)) / Math.max(1, rows))));
+      const maxH = Math.min(84, Math.max(44, Math.floor((SCH - startY - 22 - rowGap * Math.max(0, rows - 1)) / Math.max(1, rows))));
       for (let idx = 0; idx < sToggles.length; idx++) {
         const e = sToggles[idx];
         const col = idx % cols, row = Math.floor(idx / cols);
         const rx = padX + col * (rw + colGap);
         const ty = startY + row * (maxH + rowGap);
-        if (ty + maxH > SCH - 6) break;
+        if (ty + maxH > SCH - 8) break;
         const val = e.get();
         const isOn = e.type === 'toggle' ? !!val : true;
         sCtx.fillStyle = isOn ? '#1e2c3e' : '#151922';
         sCtx.fillRect(rx, ty, rw, maxH);
         sCtx.strokeStyle = isOn ? '#e8c050' : '#4a5568';
-        sCtx.lineWidth = 2; sCtx.strokeRect(rx, ty, rw, maxH);
-        const lbl = e.label.length > 18 ? e.label.slice(0, 17) + '…' : e.label;
-        sCtx.fillStyle = '#edf2f7'; sCtx.font = '600 15px system-ui, sans-serif'; sCtx.textAlign = 'left';
-        sCtx.fillText(lbl, rx + 10, ty + maxH * 0.64);
+        sCtx.lineWidth = 3; sCtx.strokeRect(rx, ty, rw, maxH);
+        const lbl = e.label.length > 22 ? e.label.slice(0, 21) + '…' : e.label;
+        sCtx.fillStyle = '#edf2f7'; sCtx.font = '600 28px system-ui, sans-serif'; sCtx.textAlign = 'left';
+        sCtx.fillText(lbl, rx + 16, ty + maxH * 0.64);
         const vStr = e.type === 'toggle' ? (val ? 'ON' : 'OFF') : String(val);
-        sCtx.fillStyle = isOn ? '#ffd860' : '#8b95a5'; sCtx.font = '700 14px system-ui, sans-serif'; sCtx.textAlign = 'right';
-        sCtx.fillText(vStr.length > 11 ? vStr.slice(0, 10) + '…' : vStr, rx + rw - 10, ty + maxH * 0.64);
+        sCtx.fillStyle = isOn ? '#ffd860' : '#9aa6b8'; sCtx.font = '700 26px system-ui, sans-serif'; sCtx.textAlign = 'right';
+        sCtx.fillText(vStr.length > 13 ? vStr.slice(0, 12) + '…' : vStr, rx + rw - 16, ty + maxH * 0.64);
         sculptureHits.push({ kind: 'toggle', name: e.name, u0: rx / SCW, u1: (rx + rw) / SCW, v0: 1 - (ty + maxH) / SCH, v1: 1 - ty / SCH });
       }
       sTex.needsUpdate = true;
@@ -1207,33 +1206,54 @@
     // Compact floating HTML control strip (reused from helix-standalone/src/room.js), visible ONLY while inside the dome
     const ui = document.createElement('div');
     ui.id = 'helixModeUI1084';
-    ui.style.cssText = 'position:fixed;right:12px;top:110px;display:none;gap:6px;z-index:42;font:12px system-ui,sans-serif;flex-wrap:wrap;justify-content:flex-end;max-width:min(520px,62vw);pointer-events:auto';
+    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    ui.style.cssText = 'position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));display:none;flex-direction:column;align-items:flex-end;gap:4px;z-index:42;font:10px system-ui,sans-serif;pointer-events:auto';
+    const hudStyle = document.createElement('style');
+    hudStyle.id = 'gal38HudStyle';
+    hudStyle.textContent = '#hud{opacity:.62;transform:translateX(-50%) scale(.86);transform-origin:50% 100%}#hud .wpn{font-size:9px;padding:2px 5px}@media (pointer:coarse){#tfire{width:52px!important;height:52px!important;opacity:.62}#tswap{opacity:.62}}';
+    document.head.appendChild(hudStyle);
     const mkBtn = label => {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label;
-      b.style.cssText = 'background:#0f1420cc;color:#c9ccd3;border:1px solid #d4ad5266;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;backdrop-filter:blur(4px)';
+      b.style.cssText = 'background:#0f142088;color:#d8dde6;border:1px solid #d4ad5255;border-radius:999px;padding:3px 7px;cursor:pointer;font:500 10px system-ui,sans-serif;backdrop-filter:blur(3px);line-height:1.2';
       ['mousedown', 'pointerdown', 'touchstart'].forEach(ev => b.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
       return b;
     };
+    const toggleBtn = mkBtn('Lights');
+    toggleBtn.id = 'helixModeToggle1084';
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    const strip = document.createElement('div');
+    strip.id = 'helixModeStrip1084';
+    strip.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:min(340px,70vw)';
+    let uiOpen = !coarse; // collapsed by default on phone
     const modeBtns = MODE_LABELS.map((t, i) => {
       const b = mkBtn(t);
       b.addEventListener('click', e => { setMode(i + 1); b.blur(); e.stopPropagation(); });
-      ui.appendChild(b); return b;
+      strip.appendChild(b); return b;
     });
     const colorBtn = mkBtn('Color: Warm white');
     colorBtn.addEventListener('click', e => { setRGB(!rgb); colorBtn.blur(); e.stopPropagation(); });
-    ui.appendChild(colorBtn);
+    strip.appendChild(colorBtn);
+    toggleBtn.addEventListener('click', e => { uiOpen = !uiOpen; syncStrip(); toggleBtn.blur(); e.stopPropagation(); });
+    ui.appendChild(toggleBtn);
+    ui.appendChild(strip);
     document.body.appendChild(ui);
+    function syncStrip() {
+      strip.style.display = uiOpen ? 'flex' : 'none';
+      toggleBtn.textContent = uiOpen ? 'Lights \u25b4' : 'Lights \u25be';
+      toggleBtn.setAttribute('aria-expanded', uiOpen ? 'true' : 'false');
+    }
+    syncStrip();
 
     function refreshFloatingUI() {
       modeBtns.forEach((b, i) => {
         const on = mode === i + 1;
-        b.style.background = on ? '#d4ad52cc' : '#0f1420cc';
+        b.style.background = on ? '#d4ad5299' : '#0f142088';
         b.style.color = on ? '#120e08' : '#d8dde6';
         b.style.fontWeight = on ? '700' : '500';
       });
       colorBtn.textContent = rgb ? 'Color: RGB rainbow' : 'Color: Warm white';
-      colorBtn.style.background = rgb ? '#d4ad52cc' : '#0f1420cc';
+      colorBtn.style.background = rgb ? '#d4ad5299' : '#0f142088';
       colorBtn.style.color = rgb ? '#120e08' : '#d8dde6';
     }
 

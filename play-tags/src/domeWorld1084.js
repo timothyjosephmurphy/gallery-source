@@ -11,7 +11,7 @@ export function addDomeWorld({ T, rooms, doors, paths, rings, walls, colliders }
   if (!w || !e) return null;
   const cx = (w.x1 + e.x0) / 2, cz = -34.7, R = 3.35, portalZ = 3.95, doorW = 1.9;
   // Entrance plinths are registered with the world below.
-  for (const c of Object.values(ENTRANCE_PLINTHS)) colliders.push({ ...c });
+  // GAL-38: fountain and guitar control plinths removed; their controls live on the main panel by the map.
 
   const poly = Array.from({ length: 48 }, (_, i) => {
     const a = i / 48 * Math.PI * 2;
@@ -28,7 +28,7 @@ export function addDomeWorld({ T, rooms, doors, paths, rings, walls, colliders }
   };
   const domeColliders = [
     { x: cx, z: cz, r: 0.36, kind: 'helix-sculpture-1084' },
-    { x: cx - 1.62, z: cz + 4.40, r: 0.30, kind: 'helix-console-1084' },
+    { x: cx - 2.22, z: cz + 4.62, r: 0.40, kind: 'helix-console-1084' },
   ];
   // Circular outer wall, leaving the doorway open.
   const N = 48;

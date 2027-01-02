@@ -191,7 +191,8 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
   plinthGrp.name = 'fountainPlinth1084';
   plinthGrp.position.set(PLINTH_X, 0, PLINTH_Z);
   plinthGrp.rotation.y = Math.atan2(-3.0 * 0.30, -1.0); // faces the visitor arriving through the courtyard entrance
-  root.add(plinthGrp);
+  // GAL-38: fountain control plinth removed (controls stay on the main panel by the map).
+  plinthGrp.visible = false;
 
   const pDark = new THREE.MeshStandardMaterial({ color: 0x171a22, metalness: 0.72, roughness: 0.38 });
   const pBrass = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.82, roughness: 0.32 });
@@ -334,17 +335,14 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
     }
     return false;
   }
-  addEventListener('pointerdown', e => { if (e.button === 0 && tryHit(e.clientX, e.clientY)) e.stopPropagation(); }, true);
+  // GAL-38: plinth tap interaction removed with the plinth.
 
   applyVisibility();
 
   return {
     update(t, cam) {
       // Soft push-out around plinth so visitors don't clip through it
-      if (cam) {
-        const dx = cam.x - PLINTH_X, dz = cam.z - PLINTH_Z, d = Math.hypot(dx, dz);
-        if (d < 0.52 && d > 0.001) { cam.x = PLINTH_X + (dx / d) * 0.52; cam.z = PLINTH_Z + (dz / d) * 0.52; }
-      }
+      // GAL-38: no plinth push-out; the plinth is gone.
       if (!realistic) return;
       const bri = BRIGHTS[briIdx].v;
       if (colIdx === 3) {
