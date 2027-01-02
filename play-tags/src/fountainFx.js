@@ -124,7 +124,7 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
   const poolMesh = new THREE.Mesh(new THREE.CircleGeometry(RM, low ? 36 : 64), poolMat);
   poolMesh.rotation.x = -Math.PI / 2;
   poolMesh.position.y = 0.082;
-  poolMesh.renderOrder = 6;
+  poolMesh.renderOrder = 3.5; // keep the checkout ring and glow visible above the water
   poolMesh.name = 'realisticPool1084';
   fxGroup.add(poolMesh);
 
@@ -139,13 +139,14 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
         float h = vUv.y;
         float fade = (1.0 - h) * smoothstep(0.0, 0.08, h);
         float shimmer = 0.85 + 0.15 * sin(vUv.x * 18.84 + uTime * 3.0 - h * 8.0);
-        gl_FragColor = vec4(uCol * fade * shimmer * 0.42 * uBright, 1.0);
+        gl_FragColor = vec4(uCol * fade * shimmer * 0.20 * uBright, 1.0);
       }
     `,
   });
   const uplightCone = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.22, 2.5, low ? 16 : 28, 1, true), uplightMat);
   uplightCone.position.y = 1.3;
-  uplightCone.renderOrder = 7;
+  uplightCone.renderOrder = 6.5;
+  uplightCone.raycast = () => {};
   uplightCone.name = 'fountainUplight1084';
   fxGroup.add(uplightCone);
 
@@ -155,7 +156,7 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
   const dropMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.62, // translucent spray leaves the checkout beam readable
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -163,6 +164,10 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
   const drops = new THREE.InstancedMesh(dropGeo, dropMat, COUNT);
   drops.name = 'fountainSpray1084';
   drops.frustumCulled = false;
+  drops.renderOrder = 7;
+  // Water is decorative: tapping the fountain itself still checks out.
+  drops.raycast = () => {};
+  poolMesh.raycast = () => {};
   fxGroup.add(drops);
 
   const pData = [];
@@ -180,13 +185,12 @@ export function installRealisticFountain({ root, fountainGroup, plainParts, low 
   const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), posV = new THREE.Vector3(), sclV = new THREE.Vector3();
   const tmpCol = new THREE.Color(), waterWhite = new THREE.Color(0xdaf4ff);
 
-  // 4. Fountain Control Plinth at south entrance to center courtyard (1.65, 0, -3.15)
-  // Clear of doorway (x=0, z=-4.6) and fountain (r=2.0) and walking path!
-  const PLINTH_X = 1.65, PLINTH_Z = -3.15;
+  // 4. Fountain Control Plinth just inside the courtyard entrance from room-11, beside the doorway.
+  const PLINTH_X = 3.30, PLINTH_Z = -5.49;
   const plinthGrp = new THREE.Group();
   plinthGrp.name = 'fountainPlinth1084';
   plinthGrp.position.set(PLINTH_X, 0, PLINTH_Z);
-  plinthGrp.rotation.y = Math.atan2(-PLINTH_X, -PLINTH_Z) + Math.PI * 0.88; // angled toward entering visitor
+  plinthGrp.rotation.y = Math.atan2(-3.0 * 0.30, -1.0); // faces the visitor arriving through the courtyard entrance
   root.add(plinthGrp);
 
   const pDark = new THREE.MeshStandardMaterial({ color: 0x171a22, metalness: 0.72, roughness: 0.38 });

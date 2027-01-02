@@ -29,7 +29,7 @@ import { installContainer780 } from './container780.js'; // #780
 import { installBerlinWall790 } from './berlinWall790.js';
 import { installSteeples784 } from './steeples784.js'; // #784
 import { installBerlinCourt810 } from './berlinCourt810.js'; // #810 Berlin, El Salvador court remodel
-import { installRoadster797 as installRoadster785 } from './roadster797.js'; // #797 (toggled by #1084 dome switch)
+import { installRoadster797 as installRoadster785 } from './roadster797.js'; // #797 (was roadster795.js; before that roadster785.js)
 import { installWest786 } from './west786.js'; // #786
 import { installMarket798 } from './market798.js'; // #798 Paul market booths (#808: booths798 cleared -> no-op)
 import { installCafe808 } from './cafe808.js'; // #808 fountain-sw cafe corner
@@ -194,7 +194,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
   window.__eaglebrass354 = { err: 'removed', placed: null }; // #829 eagle brass #354 removed
   try { window.__hangIndex773 = installHangIndex(THREE, root, W); } catch (e) { console.warn('[773]', e); } // #773/#856: ?key= wall names + locks, ?hangIndex=1 + slots, ?hangIndex=0 off
   try { window.__container780 = installContainer780(root, W, T); } catch (e) { console.warn('[780]', e); } // #780 FC shipping container + pines
-  try { window.__roadster785 = installRoadster785(root, T); } catch (e) { console.warn('[785]', e); } // #785 roadster (hidden while dome is active)
+  try { window.__roadster785 = installRoadster785(root, T); } catch (e) { console.warn('[785]', e); } // #785 roadster beyond the START fence
   try { window.__west786 = installWest786(root, W, T, LOW); } catch (e) { console.warn('[786]', e); } // #786 Garden Patio + Fountain Courtyard
   try { window.__cafe808 = installCafe808(root, T, LOW); } catch (e) { console.warn('[808]', e); }
   try { window.__ist811 = installFountainIstanbul811(root, W, T, LOW, CATALOG); } catch (e) { console.warn('[811]', e); window.__ist811 = { err: String(e) }; } // #811
@@ -307,7 +307,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
   const NAVE_SIGNS = W.doors.filter(d => d.kind === 'inner').map(d => { const r = T.rooms.find(q => q.id === d.room); return { title: r.label.split(' · ').filter(x => !/\$\s*\d/.test(x)).slice(0, 1).join(' · ') /* #763 gallery name only, no prices */, x: d.x + d.nx * (WT + 0.03), z: d.z + d.nz * (WT + 0.03), yaw: Math.atan2(d.nx, d.nz) }; });
   for (const d of W.doors.filter(d => d.kind === 'inner')) { const r = T.rooms.find(q => q.id === d.room); NAVE_SIGNS.push({ title: r.label.split(' · ').filter(x => !/\$\s*\d/.test(x)).slice(0, 1).join(' · ') /* #763 gallery name only, no prices */, x: d.x - d.nx * 0.03, z: d.z - d.nz * 0.03, yaw: Math.atan2(-d.nx, -d.nz) }); }
   const CHKG = W.gates.find(g => g.id === 'checkout');
-  void CHKG; const CHK = { pos: new THREE.Vector3(4.6, 0, -27.0), n: new THREE.Vector3(-1, 0, 0), w: 1.5, h: 2.6, bubble: BUBBLE, light: { intensity: 0 } }; // #1084: checkout moved off the fountain to entrance courtyard
+  void CHKG; const CHK = { pos: new THREE.Vector3(0, 0, 0), n: new THREE.Vector3(1, 0, 0), w: 1.5, h: 2.6, bubble: BUBBLE, light: { intensity: 0 } }; // #290: the bubble at the centre
   const GATE = { pos: new THREE.Vector3(0, -400, 400), n: new THREE.Vector3(0, 0, -1), w: 1.5, h: 2.6 }; // hyperspace realm slipgate: parked out of reach (the museum gates are on the core wall)
   const ROOMS_UI = W.rooms.filter(r => r.kind === 'room').map(r => ({ id: r.id, title: r.label, ...r.bounds }));
   const roomObj = new Map(W.rooms.map(r => [r.id, { id: r.id === 'hub' ? 'central' : r.id, title: r.label, ...r.bounds }])); // the core calls the hologram's room 'central'
@@ -399,7 +399,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
       addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; }, true);
       addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 12 || game.freeze || window.__reading) return;
         if (document.pointerLockElement) v.set(0, 0); else v.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-        ray.setFromCamera(v, game.camera); ray.far = 7; if (ray.intersectObject(BUBBLE.mesh, false).length && window.__goCheckout) { window.__goCheckout('tapped the checkout bubble'); return; }
+        ray.setFromCamera(v, game.camera); ray.far = 7; const plinth = root.getObjectByName('fountainPlinth1084'); const wh = ray.intersectObject(BUBBLE.mesh, false); const ph = plinth ? ray.intersectObject(plinth, true) : []; if (wh.length && !(ph.length && ph[0].distance <= wh[0].distance) && window.__goCheckout) { window.__goCheckout('tapped the checkout bubble'); return; }
         // #288 (TJ): tap / click the Neural Dance wall to add a node where you tapped (only while the live sim is loaded nearby, so LOD holds)
         if (dance && dance.live && dance.frame) { ray.far = 14; const ndm = root.getObjectByName('neuralDance'), h = ndm && ray.intersectObject(ndm, false)[0];
           if (h && h.uv) { try { const d = dance.frame.contentDocument, cv = d.getElementById('canvas') || d.querySelector('canvas'), r = cv.getBoundingClientRect(), PE = dance.frame.contentWindow.PointerEvent; cv.setPointerCapture = cv.releasePointerCapture = () => {};

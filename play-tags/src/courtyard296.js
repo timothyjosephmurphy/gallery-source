@@ -20,14 +20,9 @@ export function buildFountainPortal({ root, low, BUBBLE }) {
   const medMat = new THREE.MeshBasicMaterial({ color: 0xf7cc3a, transparent: true, depthWrite: false, toneMapped: false });
   const med = new THREE.Mesh(new THREE.CircleGeometry(RM, seg), medMat); med.rotation.x = -Math.PI / 2; med.position.y = 0.03; med.renderOrder = 3; med.name = 'sunMedallion'; g.add(med);
   tex('sun-medallion-296.webp', t => { medMat.map = t; medMat.color.set(0xffffff); medMat.needsUpdate = true; }, low);
-  // #1084: checkout moved off the central fountain to the entrance courtyard (4.6, 0, -27.0); fountain stays plain
-  const chkG = new THREE.Group(); chkG.name = 'checkoutPortal'; chkG.position.set(4.6, 0, -27.0); root.add(chkG);
-  const ringMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }), RO = 1.75;
-  const ring = new THREE.Mesh(new THREE.PlaneGeometry(RO * 2, RO * 2), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.022; ring.renderOrder = 4; ring.name = 'checkoutRing'; chkG.add(ring);
+  const ringMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, opacity: 0 }), RO = 3.6;
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(RO * 2, RO * 2), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.017; ring.renderOrder = 4; ring.name = 'checkoutRing'; g.add(ring);
   tex('checkout-ring-759.webp' /* #759 (TJ Oct 27 2026): CHECKOUT letters flipped to face outward (read on approach) */, t => { ringMat.map = t; ringMat.opacity = 1; ringMat.needsUpdate = true; }, low);
-  // Dark bronze circular base + subtle gold kiosk sign ring at the moved checkout
-  const kBase = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.32, 48), new THREE.MeshBasicMaterial({ color: 0xc9a24a, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide }));
-  kBase.rotation.x = -Math.PI / 2; kBase.position.y = 0.026; kBase.name = 'checkoutRim'; chkG.add(kBase);
   // shallow water over the medallion: soft ripples out from the middle and a little sparkle, see-through so the sun shows
   const wu = { t: { value: 0 }, glow: { value: 0 } };
   const water = new THREE.Mesh(new THREE.CircleGeometry(RM, seg), new THREE.ShaderMaterial({ uniforms: wu, transparent: true, depthWrite: false, toneMapped: false, fog: false,
@@ -55,13 +50,17 @@ export function buildFountainPortal({ root, low, BUBBLE }) {
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 1.1, 11, low ? 14 : 28, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, k: { value: 1 } },
     vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform float t; uniform float k; varying vec2 vU; void main(){ float h = vU.y; float f = (1.0 - h) * smoothstep(0.0, 0.06, h); float s = 0.8 + 0.2 * sin(vU.x * 31.4 + t * 1.3 + h * 6.0); gl_FragColor = vec4(vec3(1.0, 0.8, 0.45) * f * s * 0.3 * k, 1.0); }' }));
-  beam.position.y = 5.5; beam.renderOrder = 8; beam.name = 'fountainBeam'; beam.frustumCulled = false; chkG.add(beam);
-  const pad = new THREE.Mesh(new THREE.CircleGeometry(RO * 1.15, 48), new THREE.MeshBasicMaterial({ map: radial([[0, 'rgba(255,200,110,0)'], [0.45, 'rgba(255,190,100,0.0)'], [0.76, 'rgba(255,200,110,0.55)'], [1, 'rgba(255,170,90,0)']]), opacity: 0.42, ...ADD })); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.035; pad.renderOrder = 6; pad.name = 'portalGlow'; chkG.add(pad);
-  BUBBLE.mesh = pad; BUBBLE.uni = wu; BUBBLE.label = new THREE.Object3D(); BUBBLE.circle = { material: { opacity: 0 } }; BUBBLE.light = null; // nothing floats, nothing is spoken
+  beam.position.y = 5.5; beam.renderOrder = 8; beam.name = 'fountainBeam'; beam.frustumCulled = false; g.add(beam);
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(RO * 1.3, 48), new THREE.MeshBasicMaterial({ map: radial([[0, 'rgba(255,200,110,0)'], [0.55, 'rgba(255,190,100,0.0)'], [0.76, 'rgba(255,200,110,0.55)'], [1, 'rgba(255,170,90,0)']]), opacity: 0.4, ...ADD })); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.05; pad.renderOrder = 6; pad.name = 'portalGlow'; g.add(pad);
+  BUBBLE.mesh = water; BUBBLE.uni = wu; BUBBLE.label = new THREE.Object3D(); BUBBLE.circle = { material: { opacity: 0 } }; BUBBLE.light = null; // nothing floats, nothing is spoken
   const rfx = installRealisticFountain({ root, fountainGroup: g, plainParts: { water, col, jets }, low });
-  const S = { group: g, checkoutGroup: chkG, realistic: rfx, update(t, cam) { rfx.update(t, cam); wu.t.value = t; const d = cam ? Math.hypot(cam.x, cam.z) : 99, near = Math.max(0, Math.min(1, (4.2 - d) / 2.4)); wu.glow.value += (near - wu.glow.value) * 0.1; halo.material.opacity = 0.28 + 0.1 * Math.sin(t * 1.6) + 0.3 * wu.glow.value;
+  // #1084: keep the checkout beam readable above the spray when the realistic fountain is on
+  beam.renderOrder = 10;
+  beam.material.uniforms.real = { value: 0 };
+  beam.material.fragmentShader = 'uniform float t; uniform float k; uniform float real; varying vec2 vU; void main(){ float h = vU.y; float f = (1.0 - h) * smoothstep(0.0, 0.06, h); float s = 0.8 + 0.2 * sin(vU.x * 31.4 + t * 1.3 + h * 6.0); float realF = (1.0 - smoothstep(0.15, 1.0, h)) * smoothstep(0.0, 0.06, h); gl_FragColor = vec4(vec3(1.0, 0.76, 0.34) * mix(f * 0.3, realF * 0.62, real) * s * k, 1.0); }';
+  const S = { group: g, realistic: rfx, update(t, cam) { rfx.update(t, cam); beam.material.uniforms.real.value = rfx.realistic ? 1.0 : 0.0; wu.t.value = t; const d = cam ? Math.hypot(cam.x, cam.z) : 99, near = Math.max(0, Math.min(1, (4.2 - d) / 2.4)); wu.glow.value += (near - wu.glow.value) * 0.1; halo.material.opacity = 0.28 + 0.1 * Math.sin(t * 1.6) + 0.3 * wu.glow.value;
     jetM.opacity = 0.42 + 0.12 * Math.sin(t * 3.1) + 0.2 * wu.glow.value; beam.material.uniforms.t.value = t; pad.material.opacity = 0.34 + 0.16 * Math.sin(t * 1.9); col.scale.y = 0.85 + 0.15 * Math.sin(t * 2.3); col.position.y = 0.05 + 0.85 * col.scale.y; } };
-  window.__fountain = { r: RM, ring: RO, trig: BUBBLE.trig, checkoutAt: [4.6, -27.0] };
+  window.__fountain = { r: RM, ring: RO, trig: BUBBLE.trig };
   return S;
 }
 

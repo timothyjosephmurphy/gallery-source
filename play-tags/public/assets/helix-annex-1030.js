@@ -56,13 +56,13 @@
   // ---- Geometry constants ----
   // New domed circular room outside the front entrance (where the car sat)
   const DOME = {
-    cx: 1.6, cz: -33.4,
+    cx: 1.6, cz: -34.7,
     R: 3.35, Rout: 3.60,
     wallH: 3.30, domeScaleY: 0.64, // apex = 3.30 + 3.35 * 0.64 = 5.444 m
     doorW: 1.90, doorH: 2.65,
     portalZ: 3.95, // local +z of exterior entrance face -> world z = -29.45
     plinthH: 0.88, plinthR: 0.34,
-    ctrlLocal: [1.08, 2.38], // control plinth just inside the entrance on the right
+    ctrlLocal: [-1.62, 4.40], // control plinth on the outside apron, to the left of the door
     targetH: 1.2192,
     rawH: 3.301390655338764,
     rungs: 63,
@@ -488,7 +488,7 @@
     'helix-annex': [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, 0.04],
     'helix-dark-room': [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, 0.04],
     'helix-exterior': [DOME.cx - 0.6, -24.5, DOME.cx, DOME.cz + 2.5, 0.04],
-    'helix-plinth': [DOME.cx + 0.1, DOME.cz + 1.55, DOME.cx + DOME.ctrlLocal[0], DOME.cz + DOME.ctrlLocal[1], -0.22],
+    'helix-plinth': [DOME.cx - 0.5, DOME.cz + 5.55, DOME.cx + DOME.ctrlLocal[0], DOME.cz + DOME.ctrlLocal[1], -0.22],
     'map-panel': [-4.2, -26.4, -7.30, -27.25, -0.02],
   };
 
@@ -534,9 +534,22 @@
     // =========================================================================
     // 1. NEW DOMED CIRCULAR ROOM AT FRONT ENTRANCE (cx = 1.6, cz = -33.4, y = 0)
     // =========================================================================
+    // Align the whole dome (including its apron, title, plaque and plinths) with the fence opening.
+    const startFences = (g.tags && g.tags.world && g.tags.world.fences) || [];
+    const fenceW = startFences.find(f => f.id === 'courtyard-start-outer-fence-w');
+    const fenceE = startFences.find(f => f.id === 'courtyard-start-outer-fence-e');
+    if (fenceW && fenceE) DOME.cx = (fenceW.x1 + fenceE.x0) / 2;
+    for (const k of Object.keys(VIEWS)) {
+      if (k === 'map-panel') continue;
+      const v = VIEWS[k];
+      if (k === 'helix-exterior') { VIEWS[k] = [DOME.cx, -24.5, DOME.cx, DOME.cz + 2.5, 0.04]; }
+      else if (k === 'helix-plinth') { VIEWS[k] = [DOME.cx - 0.5, DOME.cz + 5.55, DOME.cx + DOME.ctrlLocal[0], DOME.cz + DOME.ctrlLocal[1], v[4]]; }
+      else { VIEWS[k] = [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, v[4]]; }
+    }
     const domeRoot = new T.Group();
     domeRoot.name = 'helixDome1084';
     domeRoot.position.set(DOME.cx, 0, DOME.cz);
+    domeRoot.rotation.set(0, 0, 0); // door faces +z, toward the fence opening
     domeRoot.visible = domeOn;
     scene.add(domeRoot);
 
@@ -626,10 +639,16 @@
     const jT = tagDecor(new T.Mesh(new T.BoxGeometry(DOME.doorW + 0.16, 0.08, 0.08), brassMat));
     jT.position.set(0, DOME.doorH + 0.02, pZ + 0.02); domeRoot.add(jT);
 
-    // Paved travertine entrance apron bridging courtyard-start (z=-28.50 -> local +4.90) to doorway (local +3.10)
-    const apron = tagDecor(new T.Mesh(new T.BoxGeometry(3.85, 0.03, 2.05), travMat));
-    apron.position.set(0, 0.015, 4.02); apron.name = 'helixDome1084-apron';
+    // Paved travertine entrance apron bridging courtyard-start to the doorway.
+    const apronStart = 3.0, apronEnd = -28.35 - DOME.cz;
+    const apron = tagDecor(new T.Mesh(new T.BoxGeometry(3.85, 0.03, apronEnd - apronStart), travMat));
+    apron.position.set(0, 0.015, (apronStart + apronEnd) / 2); apron.name = 'helixDome1084-apron';
     domeRoot.add(apron);
+    // Widen the outside apron on the console side, without extending under the fence.
+    const sideEnd = -28.85 - DOME.cz, sideStart = 3.65;
+    const sideApron = tagDecor(new T.Mesh(new T.BoxGeometry(0.65, 0.03, sideEnd - sideStart), travMat));
+    sideApron.position.set(-2.20, 0.015, (sideStart + sideEnd) / 2); sideApron.name = 'helixDome1084-consoleApron';
+    domeRoot.add(sideApron);
 
     // TITLE ABOVE THE DOOR: "THE PATTERNS THAT PATTERN US"
     const titleSign = tagDecor(new T.Mesh(
@@ -667,12 +686,15 @@
     domeRoot.add(plinthGrp);
 
     // =========================================================================
-    // 2. PANEL 2: SCULPTURE CONTROL PLINTH JUST INSIDE THE DOME ENTRANCE
+    // 2. PANEL 2: SCULPTURE CONTROL PLINTH ON THE OUTSIDE APRON
     // =========================================================================
+    // Walls, portal and plaque are the dome's own architecture; props remain subject to doorway checks.
+    domeRoot.traverse(o => { if (o.isMesh) o.userData.domeArchitecture1084 = true; });
+    plinthGrp.traverse(o => { delete o.userData.domeArchitecture1084; });
     const ctrlGrp = new T.Group();
     ctrlGrp.name = 'helixControlPlinth1084';
     ctrlGrp.position.set(DOME.ctrlLocal[0], 0, DOME.ctrlLocal[1]);
-    ctrlGrp.rotation.y = -0.35; // angled toward visitor stepping through the doorway
+    ctrlGrp.rotation.y = 0.30; // angled toward visitors arriving from the courtyard
     domeRoot.add(ctrlGrp);
 
     const pedMat = new T.MeshStandardMaterial({ color: 0x171a22, metalness: 0.72, roughness: 0.38 });
@@ -1181,6 +1203,14 @@
     function setDome(on) {
       domeOn = !!on;
       domeRoot.visible = domeOn;
+      const dw = g.tags && g.tags.world && g.tags.world.helixDome;
+      if (dw) dw.setEnabled(domeOn);
+      const hd = g.tags && g.tags.doors;
+      if (hd && dw) {
+        const i = hd.findIndex(d => d.helixDome);
+        if (domeOn && i < 0) hd.push({ ...dw.door, id: 'courtyard-start' });
+        if (!domeOn && i >= 0) hd.splice(i, 1);
+      }
       fenceGateGrp.visible = !domeOn;
       if (window.__roadster785 && typeof window.__roadster785.setVisible === 'function') {
         window.__roadster785.setVisible(!domeOn);
@@ -1223,19 +1253,7 @@
 
     (window.__walkExtra = window.__walkExtra || []).push((wx, wz) => {
       if (domeOn) {
-        // Entrance apron bridging courtyard-start across fence gap (z = -28.68) to portal
-        if (wz <= -28.25 && wz >= -30.15 && wx >= -0.05 && wx <= 3.25) {
-          // Inside doorway jambs once past portal exterior face (z < -29.40)
-          if (wz < -29.38) return Math.abs(wx - DOME.cx) < DOME.doorW / 2 - 0.24;
-          return true;
-        }
-        // Inside circular domed room (0.38 m wall margin, clear of central plinth & control plinth)
-        const dx = wx - DOME.cx, dz = wz - DOME.cz;
-        if (Math.hypot(dx, dz) < DOME.R - 0.38) {
-          if (Math.hypot(dx, dz) < DOME.plinthR + 0.28) return false;
-          if (Math.hypot(dx - DOME.ctrlLocal[0], dz - DOME.ctrlLocal[1]) < 0.46) return false;
-          return true;
-        }
+        // The shared world now contains the dome floor, doorway and colliders.
         return false;
       } else {
         // Old Kinoteka hexagonal annex walkability when dome is OFF
@@ -1248,29 +1266,20 @@
       }
     });
 
-    // Register domed circular room polygon in TAGS world & minimap
+    let minimapDome = domeOn;
+    // The shared world registers the dome room, door and colliders before the gallery starts.
     try {
-      const domePoly = Array.from({ length: 24 }, (_, i) => {
-        const a = (i / 24) * Math.PI * 2;
-        return [DOME.cx + DOME.R * Math.cos(a), DOME.cz + DOME.R * Math.sin(a)];
-      });
       const W = g.tags && g.tags.world;
-      if (W && Array.isArray(W.rooms) && !W.rooms.some(r => r.id === 'helix-dome-entrance')) {
-        W.rooms.push({
-          id: 'helix-dome-entrance',
-          label: 'The Patterns That Pattern Us',
-          kind: 'room',
-          center: [DOME.cx, DOME.cz],
-          radius: DOME.R,
-          apothem: DOME.R,
-          poly: domePoly,
-          bounds: { minX: DOME.cx - DOME.R, maxX: DOME.cx + DOME.R, minZ: DOME.cz - DOME.R, maxZ: DOME.cz + DOME.R },
-          wallH: DOME.wallH,
-        });
-      }
-      const domeDoor = { x: DOME.cx, z: DOME.cz + DOME.portalZ, nx: 0, nz: 1, width: DOME.doorW, room: 'helix-dome-entrance', to: 'courtyard-start' };
       if (g.tags && g.tags.minimap && typeof g.tags.minimap.setData === 'function' && W) {
-        g.tags.minimap.setData({ rooms: W.rooms, doors: [...(g.tags.doors || []), domeDoor], checkout: { x: 4.6, z: -27.0, width: 2.2 } });
+        const updateMinimap = () => g.tags.minimap.setData({
+          rooms: W.rooms, doors: [...(g.tags.doors || [])], checkout: { x: 0, z: 0, width: 3.2 }
+        });
+        updateMinimap();
+        helixToggles.onChange(() => {
+          if (W.helixDome && W.helixDome.enabled !== minimapDome) {
+            minimapDome = W.helixDome.enabled; updateMinimap();
+          }
+        });
       }
     } catch (e) { console.warn('[helixDome1084] minimap register:', e); }
 
@@ -1358,7 +1367,7 @@
       if (domeOn) {
         const dDome = Math.hypot(cp.x - DOME.cx, cp.z - DOME.cz);
         near = dDome < 24;
-        insideDome = dDome < DOME.R + 0.45 && cp.z < -29.3;
+        insideDome = dDome < DOME.R + 0.45 && cp.z < DOME.cz + DOME.portalZ;
         kinoRoot.visible = false;
       } else {
         const [u, v] = kL(cp.x, cp.z);

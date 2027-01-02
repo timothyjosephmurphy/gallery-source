@@ -37,7 +37,13 @@ const r = await p.evaluate(async () => {
       const f = hid / tot; if (f > worst) { worst = f; worstAt = [+s.x.toFixed(1), +s.z.toFixed(1)]; } }
     if (worst > 0.05) { out.occluded.push({ id: wk.id, hidden: Math.round(worst * 100) + '%', from: worstAt, by: [...byMap].slice(0, 3) }); } }
   // frames hug their images
-  out.aspect = []; for (const q of game.paintings) { if (q.state !== 'wall') continue; const im = q.mesh.material.map && q.mesh.material.map.image; if (!im || !im.width) continue; const s = q.mesh.scale, a = (s.x / s.y) / (im.width / im.height); if (Math.abs(a - 1) > 0.01) out.aspect.push(q.data.id + ' ' + a.toFixed(3)); }
+  out.aspect = []; for (const q of game.paintings) { if (q.state !== 'wall') continue; const im = q.mesh.material.map && q.mesh.material.map.image; if (!im || !im.width) continue; const s = q.mesh.scale, original = q.mesh.material.map.userData?.asp876;
+      // Small thumbnails are rounded to whole pixels. Compare against their original image aspect,
+      // and verify that the thumbnail differs from it only by that rounding.
+      const ia = original || im.width / im.height;
+      const badThumbnail = !!original && Math.abs(im.height - im.width / original) > 1.01 && Math.abs(im.width - im.height * original) > 1.01;
+      const a = (s.x / s.y) / ia;
+      if (Math.abs(a - 1) > 0.01 || badThumbnail) out.aspect.push(q.data.id + ' ' + a.toFixed(3)); }
   // Neural Dance: near -> the real page is running and copied to the wall; away -> torn down
   const nd = []; sc.traverse(m => { if (m.name === 'neuralDance') nd.push(m); }); out.neural = { wall: nd.length };
   if (nd.length) { const m = nd[0], c = m.getWorldPosition(new T.Vector3()), n = new T.Vector3(0, 0, 1).transformDirection(m.matrixWorld); game.view(c.x + n.x * 4, c.z + n.z * 4, c.x, c.z);

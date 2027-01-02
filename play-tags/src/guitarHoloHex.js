@@ -178,14 +178,13 @@ export function installGuitarHex(root, T, low, W) {
   }
 
   // ---- Matching Guitar Control Plinth + 3D Hologram Carousel Ring ----
-  // Placed at 330 deg, r = 2.15 m from room-03 centre (in front of hologram, clear of all doors/paths)
-  const PLINTH_ANG = (330 * Math.PI) / 180;
-  const PX = cx + Math.cos(PLINTH_ANG) * 2.15;
-  const PZ = cz + Math.sin(PLINTH_ANG) * 2.15;
+  // At room-03's entrance, on the central courtyard side so the carousel does not hide paintings.
+  const PX = -6.06;
+  const PZ = 0.50;
   const ctrlGrp = new THREE.Group();
   ctrlGrp.name = 'guitarPlinth1084';
   ctrlGrp.position.set(PX, 0, PZ);
-  ctrlGrp.rotation.y = Math.atan2(Math.cos(PLINTH_ANG), Math.sin(PLINTH_ANG)); // faces outward toward viewer at 330 deg
+  ctrlGrp.rotation.y = 1.780918; // faces visitors approaching room-03 from the courtyard
   G.add(ctrlGrp);
 
   const pDark = new THREE.MeshStandardMaterial({ color: 0x171a22, metalness: 0.72, roughness: 0.38 });
@@ -468,11 +467,11 @@ export function installGuitarHex(root, T, low, W) {
   const want = wantedHexRoom();
   function goto(id) {
     if (id !== HEX_ROOM || !cam()) return false;
-    const ang = (330 * Math.PI) / 180, x = cx + Math.cos(ang) * 3.4, z = cz + Math.sin(ang) * 3.4;
+    const x = PX + Math.sin(ctrlGrp.rotation.y) * 2.1, z = PZ + Math.cos(ctrlGrp.rotation.y) * 2.1;
     const y = ((window.__floorH800 && window.__floorH800(x, z)) || 0) + 1.6;
     const g = window.game;
     g.camera.position.set(x, y, z);
-    g.camera.lookAt(cx, y - 0.1, cz);
+    g.camera.lookAt(PX, y - 0.25, PZ);
     g.camera.updateMatrixWorld();
     try { g.hideStart && g.hideStart(); } catch (e) {}
     S.deepLink = id;

@@ -1,3 +1,4 @@
+import { domeSamples } from '../src/domeRoute1084.js';
 // #251 doorway / path check (runs before every build; exit 1 fails it). TJ: no column or any other object may ever stand in a
 // doorway or block a path. Also: no wall across a door, every painting/plaque view zone clear, plaques at 1.45 m, no frame overlaps.
 import fs from 'node:fs';
@@ -36,9 +37,33 @@ for (const d of W.doors) { if (d.kind === 'room' || d.kind === 'court' /* #800 o
 for (const c of C.layout.tags.courtyards) add('hub', c.id); // open colonnade ground: every court opens onto the pavilion band
 const cs = C.layout.tags.courtyards; for (let i = 0; i < cs.length; i++) add(cs[i].id, cs[(i + 1) % cs.length].id); // and onto its neighbours round the ring
 const ANNEX = new Set(C.layout.tags.rooms.filter(r => r.annex || r.entry /* #778 START entry room: one portal door to H11 */).map(r => r.id).concat((C.layout.tags.openCourts || []).map(o => o.id) /* #779 H1 courtyard: one-door open-air side space */)); // #310: the Paul Murphy annex is a deliberate one-door side room
+ANNEX.add('helix-dome-entrance'); // #1084: accessible loop around the sculpture returns through the same entrance door
+const domeRoute = W.helixDome ? domeSamples(W.helixDome) : null;
+function domeCheck() {
+  if (!W.helixDome) return null;
+  const d = W.helixDome, result = {};
+  for (const id of ['door', 'entry', 'ring', 'exit']) {
+    const pts = domeRoute[id]; let blocked = 0;
+    for (const [x, z] of pts) if (!W.walkable(x, z)) { blocked++; if (blocked <= 3) bad.push('dome ' + id + ' blocked at ' + x.toFixed(2) + ',' + z.toFixed(2)); }
+    result[id] = { checked: pts.length, blocked };
+  }
+  result.registeredDoor = W.doors.includes(d.door);
+  result.colliders = d.colliders.length;
+  result.centreBlocked = !W.walkable(d.cx, d.cz);
+  result.consoleBlocked = !W.walkable(d.colliders[1].x, d.colliders[1].z);
+  result.wallBlocked = !W.walkable(d.cx, d.cz - d.R) && !W.walkable(d.cx + d.R, d.cz) && !W.walkable(d.cx - d.R, d.cz);
+  if (!result.registeredDoor || !result.centreBlocked || !result.consoleBlocked || !result.wallBlocked) bad.push('dome world registration or collision failed');
+  return result;
+}
+const domeResult = domeCheck();
 const deadEnds = [...G].filter(([k, v]) => v.size < 2 && !ANNEX.has(k)).map(([k]) => k);
 let bridges = 0; { let t = 0; const tin = new Map(), low = new Map(); const dfs = (u, p) => { tin.set(u, ++t); low.set(u, t); for (const v of G.get(u)) { if (v === p) continue; if (tin.has(v)) low.set(u, Math.min(low.get(u), tin.get(v))); else { dfs(v, u); low.set(u, Math.min(low.get(u), low.get(v))); if (low.get(v) > tin.get(u) && !ANNEX.has(v)) { bridges++; bad.push('bridge (dead-end route) ' + u + '-' + v); } } } }; dfs('hub', null);
-  for (const k of G.keys()) if (!tin.has(k)) bad.push('unreachable node ' + k); }
+  if (W.helixDome) {
+  G.get('courtyard-start') || G.set('courtyard-start', new Set());
+  if (!tin.has('courtyard-start') || !G.get('courtyard-start').has('helix-dome-entrance')) bad.push('dome disconnected from entrance courtyard');
+  tin.set('helix-dome-entrance', ++t);
+}
+for (const k of G.keys()) if (!tin.has(k)) bad.push('unreachable node ' + k); }
 for (const k of deadEnds) bad.push('dead end: ' + k);
 let wallChecked = 0;
 for (const a of W.art.filter(a => a.kind === 'painting' || a.kind === 'plaque')) { const segs = W.walls.filter(w => w.room === a.room && Math.abs(w.nx * -a.ix + w.nz * -a.iz - 1) < 0.01);
@@ -53,5 +78,5 @@ for (const p of C.paintings) { const r = RD[p.id]; if (r && r.hiPx) r.px = r.hiP
   if (Math.abs((p.w / p.h) / ia - 1) > 0.01) bad.push(`image aspect off >1%: ${p.id} ${(p.w / p.h).toFixed(3)} vs ${ia.toFixed(3)}`);
   if (Math.abs((p.iw / p.ih) / ia - 1) > 0.01 || Math.abs(p.w - p.iw) > 1e-3 || Math.abs(p.h - p.ih) > 1e-3) bad.push('letterboxed (picture smaller than its frame opening): ' + p.id);
   if (Math.abs((p.fw - p.w) - (p.fh - p.h)) > 0.01) bad.push('uneven frame moulding: ' + p.id); }
-const out = { aspectChecked, nodes: G.size, deadEnds: deadEnds.length, bridges, wallChecked, doors: W.doors.length, paths: W.paths.length, colliders: W.colliders.length + extraCols.length, columns: W.columns.length, columnsLeftOut: W.skipped.length, problems: bad.length };
+const out = { aspectChecked, nodes: G.size, deadEnds: deadEnds.length, bridges, wallChecked, doors: W.doors.length, paths: W.paths.length, colliders: W.colliders.length + extraCols.length, columns: W.columns.length, columnsLeftOut: W.skipped.length, problems: bad.length, dome: domeResult };
 console.log(JSON.stringify(out)); [...new Set(bad)].slice(0, 40).forEach(b => console.log(' -', b)); console.log(bad.length ? 'DOORCHECK FAIL' : 'DOORCHECK PASS'); process.exit(bad.length ? 1 : 0);

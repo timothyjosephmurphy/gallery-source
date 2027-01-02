@@ -1,4 +1,5 @@
 import { MUSEUM } from './museum.config.js'; // #284 plainCourts
+import { addDomeWorld } from './domeWorld1084.js';
 // #251 tag gallery: pure geometry (no three.js) shared by the scene (tags.js) and the build-time doorway check (tools/doorcheck.mjs).
 // Source of truth: tag-gallery/data/layout.json v4. x-z plane, metres.
 export const PILLAR_W = 2.2, PILLAR_D = 1.0; // #278: the one central pillar (checkout portal on its +x face)
@@ -119,7 +120,9 @@ export function makeWorld(T, paintings = []) {
   for (const oc of T.openCourts || []) for (const f of oc.fences || []) fences.push({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1, court: oc.id, id: f.id, wood: !!f.wood, iron811: !!f.iron811 }); // #785 START outer-edge fence (#786 wood = patio fence, drawn by west786)
   for (const oc of T.openCourts || []) { for (const f of (oc.patio || {}).furniture || []) colliders.push({ x: f.at[0], z: f.at[1], r: f.r, kind: 'patio:' + f.kind }); if (oc.fountain) colliders.push({ x: oc.fountain.at[0], z: oc.fountain.at[1], r: oc.fountain.r, kind: 'fountain786' }); } // #786
   for (const oc of T.openCourts || []) for (const b of oc.booths798 || []) for (const r of b.racks) if (r.side !== 'back') { const L = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]), n = Math.ceil(L / 0.3); for (let i = 0; i <= n; i++) colliders.push({ x: r.a[0] + (r.b[0] - r.a[0]) * i / n, z: r.a[1] + (r.b[1] - r.a[1]) * i / n, r: 0.08, kind: 'booth798' }); } // #798 Paul market side racks
+  const helixDome = addDomeWorld({ T, rooms, doors, paths, rings, walls, colliders });
   function walkable(x, z) {
+    if (helixDome) { const d = helixDome.walk(x, z); if (d !== null) return d; }
     for (const f of extra) if (f(x, z)) return true;
     if (!cells.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r) && !polys.some(P => inPoly(x, z, P))) return false; // #779 open courts
     for (const w of walls) if (segDist(x, z, w.x0, w.z0, w.x1, w.z1) < MARGIN) return false;
@@ -127,7 +130,7 @@ export function makeWorld(T, paintings = []) {
     if (Math.hypot(x, z) < 0.7) return false; // #290: the checkout bubble's core (touching it at r < 1.2 checks out)
     for (const c of colliders) if (Math.hypot(x - c.x, z - c.z) < c.r + MARGIN) return false;
     return true; }
-  function roomAt(x, z) { for (const r of rooms) if (r.kind === 'room' && inPoly(x, z, r.poly)) return r; if (Math.hypot(x, z) < RING_R + 1) return rooms.find(r => r.id === 'hub'); let b = null, bd = 1e9; for (const r of rooms) { const d = Math.hypot(x - r.center[0], z - r.center[1]); if (d < bd) { bd = d; b = r; } } return b; }
-  return { flares, rays, T, rooms, doors, paths, rings, walls, arcs, colliders, columns, skipped, art, gates, niches, outer, keepClear, inDoorZone, inPath, inView, walkable, roomAt, extra, fences, openA, hexPoly };
+  function roomAt(x, z) { if (helixDome && helixDome.enabled && Math.hypot(x - helixDome.cx, z - helixDome.cz) <= helixDome.R) return helixDome.room; for (const r of rooms) if (r.kind === 'room' && inPoly(x, z, r.poly)) return r; if (Math.hypot(x, z) < RING_R + 1) return rooms.find(r => r.id === 'hub'); let b = null, bd = 1e9; for (const r of rooms) { const d = Math.hypot(x - r.center[0], z - r.center[1]); if (d < bd) { bd = d; b = r; } } return b; }
+  return { helixDome, flares, rays, T, rooms, doors, paths, rings, walls, arcs, colliders, columns, skipped, art, gates, niches, outer, keepClear, inDoorZone, inPath, inView, walkable, roomAt, extra, fences, openA, hexPoly };
 }
 export function inPoly(x, z, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }

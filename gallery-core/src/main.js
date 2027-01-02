@@ -701,6 +701,7 @@ function walkable(x, z) {
 const NV = L.nave, DOORS = [];
 const WALK_EXTRA = window.__walkExtra = window.__walkExtra || []; // museum-eggs: extra walkable areas (secret room)
 function walkable(x, z) {
+  if (TAGS.W.helixDome) { const domeWalk = TAGS.W.helixDome.walk(x, z); if (domeWalk !== null) return domeWalk; }
   for (const f of WALK_EXTRA) if (f(x, z)) return true;
   return TAGS.walkable(x, z);
 //#elif uffizi
