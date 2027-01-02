@@ -440,8 +440,8 @@
       }
       for (let i = 0; i < nSteps; i++) {
         const b = base + i * 2;
-        if (inward) idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
-        else idx.push(b, b + 3, b + 1, b, b + 2, b + 3);
+        if (inward) idx.push(b, b + 3, b + 1, b, b + 2, b + 3);
+        else idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
       }
     }
 
@@ -1134,7 +1134,7 @@
     // Compact floating HTML control strip (reused from helix-standalone/src/room.js), visible ONLY while inside the dome
     const ui = document.createElement('div');
     ui.id = 'helixModeUI1084';
-    ui.style.cssText = 'position:fixed;right:12px;top:64px;display:none;gap:6px;z-index:42;font:12px system-ui,sans-serif;flex-wrap:wrap;justify-content:flex-end;max-width:min(520px,62vw);pointer-events:auto';
+    ui.style.cssText = 'position:fixed;right:12px;top:110px;display:none;gap:6px;z-index:42;font:12px system-ui,sans-serif;flex-wrap:wrap;justify-content:flex-end;max-width:min(520px,62vw);pointer-events:auto';
     const mkBtn = label => {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label;
