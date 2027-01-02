@@ -10,8 +10,9 @@ export function installRoadster797(root, T) {
   const steel = M(0x55595f, 0.35, 0.9);
   const box = new THREE.BoxGeometry(1, 1, 1), noz = new THREE.CylinderGeometry(0.17, 0.24, 0.42, 14, 1, true), plate = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12);
   const cars = [];
+  const initShow = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('dome') === '0';
   for (const oc of T.openCourts || []) { const R = oc.roadster; if (!R) continue;
-    const g = new THREE.Group(); g.name = 'roadster795'; g.userData.v = 797; g.position.set(R.x, 0, R.z); g.rotation.y = R.yaw || 0; root.add(g);
+    const g = new THREE.Group(); g.name = 'roadster795'; g.userData.v = 797; g.visible = initShow; g.position.set(R.x, 0, R.z); g.rotation.y = R.yaw || 0; root.add(g);
     const add = (geo, mat, sx, sy, sz, x, y, z, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.rotation.z = rz; g.add(m); return m; };
     // #797 body: one smooth extruded side profile (x = nose, y = up), widths tapered per vertex (tumblehome + pinched nose/tail)
     const prof = new THREE.Shape(); prof.moveTo(2.18, 0.30); prof.bezierCurveTo(2.26, 0.42, 2.2, 0.56, 1.95, 0.62); // low rounded nose
@@ -73,7 +74,7 @@ export function installRoadster797(root, T) {
     src.connect(lp).connect(gn).connect(ac.destination); src.start(); } catch (e) {} }
   function setGlow(c, k) { c.glowMat.opacity = 0.85 * k; for (const j of c.jets) { j.p.material.emissiveIntensity = 3 * k; j.f.scale.y = Math.max(0.01, k * (0.8 + 0.2 * Math.random())); } }
   function tick() { const now = performance.now(), dt = Math.min(0.2, (now - last) / 1000); last = now; const cam = window.game && window.game.camera;
-    for (const c of cars) { if (c.state === 'gone') continue;
+    for (const c of cars) { if (c.state === 'gone' || !c.g.visible) continue;
       if (c.state === 'rest' && cam) { to.set(c.x0 - cam.position.x, 0, c.z0 - cam.position.z); const dist = to.length();
         if (dist < 40 && dist > 0.5) { to.divideScalar(dist); cam.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); const dot = fwd.dot(to);
           if (dot < 0) c.behind = true; if (c.behind && dot > 0.92) { if ((c.hold += dt) > 0.35) { c.state = 'ignite'; c.t = 0; sound(); } } else c.hold = 0; } else { c.hold = 0; } }
@@ -87,6 +88,7 @@ export function installRoadster797(root, T) {
           p.s.scale.setScalar(1 + p.t * 2); p.s.material.opacity = Math.max(0, 0.5 * (1 - p.t / 1.6)); } } }
     if (cars.some(c => c.state !== 'gone')) requestAnimationFrame(tick); }
   requestAnimationFrame(tick);
-  out.state = () => cars.map(c => c.state); out.trigger = () => { for (const c of cars) if (c.state === 'rest') { c.state = 'ignite'; c.t = 0; sound(); } };
+  out.state = () => cars.map(c => c.state); out.trigger = () => { for (const c of cars) if (c.state === 'rest' && c.g.visible) { c.state = 'ignite'; c.t = 0; sound(); } };
+  out.setVisible = on => { const v = !!on; for (const c of cars) { c.g.visible = v && c.state !== 'gone'; if (!v) { c.hold = 0; c.behind = false; } } };
   return out;
 }

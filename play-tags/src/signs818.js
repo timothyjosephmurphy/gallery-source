@@ -49,7 +49,7 @@ export function installSigns818(root, W, T) {
   return out;
 }
 export function installStarship818(root, T, low) {
-  const oc = (T.openCourts || []).find(o => o.id === 'courtyard-start'); const R = oc && oc.roadster; if (!R) return { err: 'no start' };
+  const oc = (T.openCourts || []).find(o => o.id === 'courtyard-start'); const R = (oc && oc.roadster) || (oc && oc.center && { x: oc.center[0] + 1.6, z: oc.center[1] - 6.6 }); if (!R) return { err: 'no start' };
   const S = { state: 'wait', returns: 0, t: 0 }, g = new THREE.Group(); g.name = 'starship818'; g.visible = false;
   const BX = 34, BZ = -205, K = 1; g.position.set(BX, 0, BZ); // far background beyond the START fence (direction court -> roadster)
   const steel = new THREE.MeshBasicMaterial({ color: 0xbfc4ca, fog: false }), dark = new THREE.MeshBasicMaterial({ color: 0x2b2f34, fog: false }), fl = new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9, fog: false, depthWrite: false });

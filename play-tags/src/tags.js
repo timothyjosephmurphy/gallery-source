@@ -399,7 +399,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
       addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; }, true);
       addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 12 || game.freeze || window.__reading) return;
         if (document.pointerLockElement) v.set(0, 0); else v.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-        ray.setFromCamera(v, game.camera); ray.far = 7; if (ray.intersectObject(BUBBLE.mesh, false).length && window.__goCheckout) { window.__goCheckout('tapped the checkout bubble'); return; }
+        ray.setFromCamera(v, game.camera); ray.far = 7; const plinth = root.getObjectByName('fountainPlinth1084'); const wh = ray.intersectObject(BUBBLE.mesh, false); const ph = plinth ? ray.intersectObject(plinth, true) : []; if (wh.length && !(ph.length && ph[0].distance <= wh[0].distance) && window.__goCheckout) { window.__goCheckout('tapped the checkout bubble'); return; }
         // #288 (TJ): tap / click the Neural Dance wall to add a node where you tapped (only while the live sim is loaded nearby, so LOD holds)
         if (dance && dance.live && dance.frame) { ray.far = 14; const ndm = root.getObjectByName('neuralDance'), h = ndm && ray.intersectObject(ndm, false)[0];
           if (h && h.uv) { try { const d = dance.frame.contentDocument, cv = d.getElementById('canvas') || d.querySelector('canvas'), r = cv.getBoundingClientRect(), PE = dance.frame.contentWindow.PointerEvent; cv.setPointerCapture = cv.releasePointerCapture = () => {};

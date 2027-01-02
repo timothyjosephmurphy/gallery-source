@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildFence, buildHorizon, buildNight, dialShafts } from './horizon352.js';
 import { installShafts357 } from './shafts357.js'; // #357 gobos
 import { installGlows358 } from './glows358.js'; // #358 night window glows
+import { installRealisticFountain } from './fountainFx.js'; // #1084 realistic fountain + plinth
 const BASE = import.meta.env.BASE_URL + 'img/play/preview-251/courtyard-296/', ORANGE = '#F7A66E', BLUE = '#5E9ADB', TAU = Math.PI * 2;
 const loader = new THREE.TextureLoader();
 const tex = (f, cb, low, wrap) => loader.load(BASE + f, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = low ? 2 : 8; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; cb(t); }, undefined, () => { (window.__c296 = window.__c296 || {}).texErr = ((window.__c296 || {}).texErr || []).concat(f); });
@@ -52,7 +53,12 @@ export function buildFountainPortal({ root, low, BUBBLE }) {
   beam.position.y = 5.5; beam.renderOrder = 8; beam.name = 'fountainBeam'; beam.frustumCulled = false; g.add(beam);
   const pad = new THREE.Mesh(new THREE.CircleGeometry(RO * 1.3, 48), new THREE.MeshBasicMaterial({ map: radial([[0, 'rgba(255,200,110,0)'], [0.55, 'rgba(255,190,100,0.0)'], [0.76, 'rgba(255,200,110,0.55)'], [1, 'rgba(255,170,90,0)']]), opacity: 0.4, ...ADD })); pad.rotation.x = -Math.PI / 2; pad.position.y = 0.05; pad.renderOrder = 6; pad.name = 'portalGlow'; g.add(pad);
   BUBBLE.mesh = water; BUBBLE.uni = wu; BUBBLE.label = new THREE.Object3D(); BUBBLE.circle = { material: { opacity: 0 } }; BUBBLE.light = null; // nothing floats, nothing is spoken
-  const S = { group: g, update(t, cam) { wu.t.value = t; const d = cam ? Math.hypot(cam.x, cam.z) : 99, near = Math.max(0, Math.min(1, (4.2 - d) / 2.4)); wu.glow.value += (near - wu.glow.value) * 0.1; halo.material.opacity = 0.28 + 0.1 * Math.sin(t * 1.6) + 0.3 * wu.glow.value;
+  const rfx = installRealisticFountain({ root, fountainGroup: g, plainParts: { water, col, jets }, low });
+  // #1084: keep the checkout beam readable above the spray when the realistic fountain is on
+  beam.renderOrder = 10;
+  beam.material.uniforms.real = { value: 0 };
+  beam.material.fragmentShader = 'uniform float t; uniform float k; uniform float real; varying vec2 vU; void main(){ float h = vU.y; float f = (1.0 - h) * smoothstep(0.0, 0.06, h); float s = 0.8 + 0.2 * sin(vU.x * 31.4 + t * 1.3 + h * 6.0); float realF = (1.0 - smoothstep(0.15, 1.0, h)) * smoothstep(0.0, 0.06, h); gl_FragColor = vec4(vec3(1.0, 0.76, 0.34) * mix(f * 0.3, realF * 0.62, real) * s * k, 1.0); }';
+  const S = { group: g, realistic: rfx, update(t, cam) { rfx.update(t, cam); beam.material.uniforms.real.value = rfx.realistic ? 1.0 : 0.0; wu.t.value = t; const d = cam ? Math.hypot(cam.x, cam.z) : 99, near = Math.max(0, Math.min(1, (4.2 - d) / 2.4)); wu.glow.value += (near - wu.glow.value) * 0.1; halo.material.opacity = 0.28 + 0.1 * Math.sin(t * 1.6) + 0.3 * wu.glow.value;
     jetM.opacity = 0.42 + 0.12 * Math.sin(t * 3.1) + 0.2 * wu.glow.value; beam.material.uniforms.t.value = t; pad.material.opacity = 0.34 + 0.16 * Math.sin(t * 1.9); col.scale.y = 0.85 + 0.15 * Math.sin(t * 2.3); col.position.y = 0.05 + 0.85 * col.scale.y; } };
   window.__fountain = { r: RM, ring: RO, trig: BUBBLE.trig };
   return S;

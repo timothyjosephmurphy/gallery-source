@@ -1,98 +1,113 @@
-// #1030 / #1034 Patterns That Pattern Us dark-room annex off the east side of the Kinoteka.
-// Hexagonal dark room (apothem 2.90 m, circumradius 3.3486 m) with a single brass-framed
-// dark-vestibule doorway in the Kinoteka hall east wall (u = +6, v = 18.15), strictly inside
-// the east wing (u in [6.0, 12.75], clear of #898 at u >= 18).
-// 4-foot (1.2192 m) steel helix on a 0.88 m dark plinth, slowly spinning at 2 RPM (30 s/rev,
-// matching H8), with 63 warm-white LED emitters tucked hidden into the back corner of the
-// triangular outer spine (NO center column light), local PMREM reflections on folded stainless
-// steel, and an offscreen cylindrical ambigram shadow map baked from those hidden outer-spine
-// corner positions through the real GLB cutouts (2048px desktop / 1024px mobile) that sweeps
-// across all 6 hexagonal walls as the sculpture spins.
-// Zero THREE.Light objects added; renderer.shadowMap untouched.
+// #1084 (builds on #1030 / #1034): "The Patterns That Pattern Us" domed circular dark room
+// outside the gallery's front entrance (cx=1.6, cz=-33.4), replacing the parked car.
+// Features:
+//  - Small domed circular room (R=3.35 m, wall H=3.30 m, dome apex 5.45 m) with travertine exterior
+//  - Title "THE PATTERNS THAT PATTERN US" above the exterior door
+//  - Exterior plaque beside the door (TJ's first-person text drafted from blog posts)
+//  - 4-ft steel helix inside on 0.88 m dark plinth, 2 RPM spin, 63 hidden outer-spine LEDs,
+//    local PMREM, and all 5 lighting modes (1 N/S/E/W, 2 Traveling wave, 3 Full light,
+//    4 Spotlight, 5 1 per wall) + Warm white / RGB rainbow via baked cutout shadow map +
+//    63x1 rung DataTexture. Zero THREE.Light objects added; renderer.shadowMap untouched.
+//  - Extensible window.helixToggles registry with group support ('gallery','sculpture','guitar','fountain')
+//  - Two synced panels: (1) Main Panel by the entrance Gallery Map (all switches, incl. Dome vs Old Kinoteka Annex)
+//    and (2) Sculpture Control Plinth just inside the dome entrance (lighting modes + group:'sculpture' only)
+//  - ?dome=0 flag or main-panel toggle switches cleanly back to old Kinoteka annex + car + closed fence
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.__helixAnnex1030boot) return;
   window.__helixAnnex1030boot = true;
 
+  // ---- Extensible toggle registry: window.helixToggles ----
+  const _entries = new Map();
+  const _listeners = new Set();
+  function _notify() { for (const fn of _listeners) { try { fn(); } catch (e) {} } }
+  const helixToggles = window.helixToggles = {
+    register(name, getter, setter, opts) {
+      const o = typeof opts === 'string' ? { group: opts } : (opts || {});
+      _entries.set(name, {
+        name,
+        group: o.group || 'gallery',
+        label: o.label || name,
+        type: o.type || 'toggle',
+        get: getter,
+        set: setter,
+      });
+      _notify();
+      return helixToggles;
+    },
+    unregister(name) { _entries.delete(name); _notify(); },
+    list(group) {
+      const all = [..._entries.values()];
+      return group ? all.filter(e => e.group === group) : all;
+    },
+    get(name) { const e = _entries.get(name); return e ? e.get() : undefined; },
+    set(name, val) { const e = _entries.get(name); if (e && e.set) { e.set(val); _notify(); } },
+    toggle(name) {
+      const e = _entries.get(name);
+      if (!e || !e.set) return;
+      if (e.type === 'toggle') e.set(!e.get());
+      else e.set();
+      _notify();
+    },
+    onChange(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
+    notify: _notify,
+  };
+
+  // ---- Geometry constants ----
+  // New domed circular room outside the front entrance (where the car sat)
+  const DOME = {
+    cx: 1.6, cz: -34.7,
+    R: 3.35, Rout: 3.60,
+    wallH: 3.30, domeScaleY: 0.64, // apex = 3.30 + 3.35 * 0.64 = 5.444 m
+    doorW: 1.90, doorH: 2.65,
+    portalZ: 3.95, // local +z of exterior entrance face -> world z = -29.45
+    plinthH: 0.88, plinthR: 0.34,
+    ctrlLocal: [-1.62, 4.40], // control plinth on the outside apron, to the left of the door
+    targetH: 1.2192,
+    rawH: 3.301390655338764,
+    rungs: 63,
+  };
+
+  // Old Kinoteka east-wall hexagonal annex (shown ONLY when dome is toggled OFF / ?dome=0)
   const KINO = { D: [24.819, 14.329], F: [0.866, 0.5], T: [0.4999643302543019, -0.866045996742302], rise: 1.2 };
   const kW = (u, v) => [KINO.D[0] + u * KINO.T[0] + v * KINO.F[0], KINO.D[1] + u * KINO.T[1] + v * KINO.F[1]];
   const kL = (x, z) => { const dx = x - KINO.D[0], dz = z - KINO.D[1]; return [dx * KINO.T[0] + dz * KINO.T[1], dx * KINO.F[0] + dz * KINO.F[1]]; };
+  const AP = 2.90, HEX_R = AP / (Math.sqrt(3) / 2), SIDE = HEX_R, KCH = 4.2;
+  const KROOM = { uHall: 6.0, uVest: 6.95, cx: 9.85, cz: 18.15, doorW: 1.8, doorH: 2.7, doorV: 18.15 };
+  const HEX_NORMS = Array.from({ length: 6 }, (_, i) => [Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3)]);
+  const HEX_VERTS = Array.from({ length: 6 }, (_, i) => {
+    const a = ((i * 60 + 30) * Math.PI) / 180;
+    return [HEX_R * Math.cos(a), HEX_R * Math.sin(a)];
+  });
+  function inHexLocal(dx, dz, margin) {
+    const lim = AP - margin;
+    for (let i = 0; i < 6; i++) if (dx * HEX_NORMS[i][0] + dz * HEX_NORMS[i][1] > lim) return false;
+    return true;
+  }
 
-  // Regular hexagonal dark room centered at (9.85, 18.15) with flat west & east faces:
-  // West face at uVest = 6.95, east face at uEast = 12.75 -> apothem = 2.90 m, circumradius = 3.3486 m.
-  const AP = 2.90;
-  const HEX_R = AP / (Math.sqrt(3) / 2); // 3.34863... m (also equal to each wall side length)
-  const SIDE = HEX_R;
-  const ROOM = {
-    uHall: 6.0, uVest: 6.95, uEast: 12.75,
-    cx: 9.85, cz: 18.15,
-    apothem: AP, radius: HEX_R, side: SIDE,
-    ceilH: 4.2, doorW: 1.8, doorH: 2.7,
-    doors: [
-      { v: 18.15, label: 'THE PATTERNS THAT PATTERN US · DARK ROOM' }
-    ],
-    plinthH: 0.88, plinthR: 0.34,
-    targetH: 1.2192,
-    rawH: 3.301390655338764,
-    rungs: 63
-  };
-  const SCALE = ROOM.targetH / ROOM.rawH;
-  const CH = ROOM.ceilH;
+  const SCALE = DOME.targetH / DOME.rawH;
   const GLB_URL = '/play/assets/helix-sculpture-only.glb';
-
-  // Exact outer-spine geometry measured from helix-sculpture-only.glb:
-  // Back corner of triangular outer spine at rung k sits at r_raw = 0.196, phi_led(k) = (-7.25 - k * 22.5) deg.
-  // Ray from that hidden back-corner light passes straight through rung k's ambigram letter cutout at phi_out(k) = (179.0 - k * 22.5) deg.
   const DPHI = -22.5 * Math.PI / 180;
   const LED_PHI0 = -7.25 * Math.PI / 180;
   const OUT_PHI0 = 183.5 * Math.PI / 180;
   const LED_R_RAW = 0.196;
-  const OMEGA = (Math.PI * 2) / 30; // 2 RPM (30 s per full turn), matching H8 (helix876-r876.js)
+  const OMEGA = (Math.PI * 2) / 30; // 2 RPM
+  const NORTH = -Math.PI / 2;
+  const NORTH_HALF = 22.5 * Math.PI / 180;
+  const STEP_K = 22.5 * Math.PI / 180;
+  const WAVE_PERIOD = 15;
+  const RAINBOW_PERIOD = 12;
 
-  // 6 outward face normals of the flat-east/flat-west regular hexagon in local (dx, dz) = (u - cx, v - cz)
-  const HEX_NORMS = Array.from({ length: 6 }, (_, i) => {
-    const a = (i * Math.PI) / 3;
-    return [Math.cos(a), Math.sin(a)];
-  });
-  // 6 vertices in local (dx, dz) at 30, 90, 150, 210, 270, 330 deg
-  const HEX_VERTS_LOCAL = Array.from({ length: 6 }, (_, i) => {
-    const a = ((i * 60 + 30) * Math.PI) / 180;
-    return [HEX_R * Math.cos(a), HEX_R * Math.sin(a)];
-  });
+  const MODE_LABELS = ['1 N/S/E/W', '2 Traveling wave', '3 Full light', '4 Spotlight', '5 1 per wall'];
 
-  function inHexLocal(dx, dz, margin) {
-    const lim = AP - margin;
-    for (let i = 0; i < 6; i++) {
-      if (dx * HEX_NORMS[i][0] + dz * HEX_NORMS[i][1] > lim) return false;
-    }
-    return true;
-  }
+  // Exact plaque text drafted from TJ's two blog posts (86 words, first-person, no forbidden words)
+  const PLAQUE_TEXT =
+    'I designed "The Patterns That Pattern Us" in 2008 as a 10-foot MEME-GENE / SOUL-BODY ambigram double helix. ' +
+    'Look through one side and the cutouts read MEME or SOUL; walk around and the same cutouts read GENE or BODY. ' +
+    'Read three rungs at a time like DNA codons, all 63 rungs encode the parametric equation of a helix: xt=cost, yt=sint, zt=t. ' +
+    'Eighteen years later, I folded and riveted the first steel prototype by hand from laser-cut mild steel, bringing the project off the screen into real metal.';
 
-  const VIEWS = {
-    'meme-gene': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
-    'helix-annex': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
-    'kinoteka-helix': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
-    'helix-dark-room': [7.55, 17.50, ROOM.cx, ROOM.cz, 0.02],
-    'helix-annex-closeup': [9.05, 17.85, ROOM.cx, ROOM.cz, 0.06],
-    'helix-annex-door': [2.2, 18.15, 8.5, 18.15, -0.02]
-  };
-
-  function inHall(u, v) { return Math.abs(u) < 6.2 && v > 7 && v < 25.2; }
-  function inAnnex(u, v) {
-    if (u >= 5.85 && u <= ROOM.uVest + 0.35 && Math.abs(v - ROOM.doors[0].v) <= ROOM.doorW / 2 + 0.2) return true;
-    return inHexLocal(u - ROOM.cx, v - ROOM.cz, -0.2);
-  }
-  function nearKino(x, z) { const [u, v] = kL(x, z); return u > -22 && u < 24 && v > -4 && v < 36; }
-
-  function spawnView(g, key) {
-    const V = VIEWS[key] || VIEWS['meme-gene'];
-    const p = kW(V[0], V[1]), t = kW(V[2], V[3]);
-    g.view(p[0], p[1], t[0], t[1]);
-    if (typeof g.setPitch === 'function') g.setPitch(V[4]);
-    g.camera.position.y = KINO.rise + 1.6;
-    g.camera.updateMatrixWorld();
-  }
-
+  // ---- GLB parser (self-contained, zero extra loaders) ----
   function parseGLB(T, buf) {
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x46546C67) throw new Error('not glb');
@@ -111,14 +126,15 @@
       const n = a.type === 'VEC3' ? 3 : a.type === 'VEC2' ? 2 : 1;
       const cs = a.componentType === 5126 ? 4 : a.componentType === 5125 ? 4 : 2;
       const stride = v.byteStride || (n * cs);
-      const out = a.componentType === 5126 ? new Float32Array(a.count * n)
-        : a.componentType === 5125 ? new Uint32Array(a.count * n) : new Uint16Array(a.count * n);
+      const Ctor = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : Uint16Array;
+      const out = new Ctor(a.count * n);
       const bv = new DataView(bin);
       for (let i = 0; i < a.count; i++) {
-        const o = base + i * stride;
+        const p = base + i * stride;
         for (let k = 0; k < n; k++) {
-          out[i * n + k] = a.componentType === 5126 ? bv.getFloat32(o + k * 4, true)
-            : a.componentType === 5125 ? bv.getUint32(o + k * 4, true) : bv.getUint16(o + k * 2, true);
+          out[i * n + k] = a.componentType === 5126 ? bv.getFloat32(p + k * 4, true)
+            : a.componentType === 5125 ? bv.getUint32(p + k * 4, true)
+            : bv.getUint16(p + k * 2, true);
         }
       }
       return out;
@@ -140,24 +156,74 @@
     return out;
   }
 
-  function makeHeaderSign(T, text, wide) {
-    // #1030 rename: the long entrance title is set on two lines (same plaque size, so it stays clear of the wall pilasters)
-    const c = document.createElement('canvas'); c.width = 512; c.height = 72;
+  function makeTitleSignTex(T, text, sub) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
     const x = c.getContext('2d');
-    x.fillStyle = '#120e08'; x.fillRect(0, 0, c.width, 72);
-    x.strokeStyle = '#e8c050'; x.lineWidth = 4; x.strokeRect(2, 2, c.width - 4, 68);
-    x.fillStyle = '#ffd860';
+    x.fillStyle = '#15120e'; x.fillRect(0, 0, c.width, c.height);
+    x.strokeStyle = '#d4ad52'; x.lineWidth = 8; x.strokeRect(5, 5, c.width - 10, c.height - 10);
+    x.strokeStyle = '#6c5628'; x.lineWidth = 2; x.strokeRect(14, 14, c.width - 28, c.height - 28);
+    x.fillStyle = '#ffdf88';
     x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (wide) {
-      x.font = '700 25px Georgia, serif';
-      x.fillText('THE PATTERNS THAT PATTERN US', 256, 23);
-      x.fillText('· DARK ROOM', 256, 51);
+    if (sub) {
+      x.font = '700 40px Georgia, serif';
+      x.fillText(text, 512, 62);
+      x.fillStyle = '#d6c193';
+      x.font = '600 24px Georgia, serif';
+      x.fillText(sub, 512, 114);
     } else {
-      x.font = '700 28px Georgia, serif';
-      x.fillText(text, 256, 38);
+      x.font = '700 46px Georgia, serif';
+      x.fillText(text, 512, 82);
     }
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
-    t.anisotropy = 8;
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  }
+
+  function makeExteriorPlaqueTex(T) {
+    const W = 1024, H = 768;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    x.fillStyle = '#171411'; x.fillRect(0, 0, W, H);
+    x.strokeStyle = '#d4ad52'; x.lineWidth = 10; x.strokeRect(8, 8, W - 16, H - 16);
+    x.strokeStyle = '#755d2e'; x.lineWidth = 2; x.strokeRect(20, 20, W - 40, H - 40);
+
+    x.fillStyle = '#ffdf88';
+    x.font = '700 38px Georgia, serif';
+    x.textAlign = 'center'; x.textBaseline = 'top';
+    x.fillText('THE PATTERNS THAT PATTERN US', W / 2, 46);
+
+    x.fillStyle = '#c9b48a';
+    x.font = 'italic 24px Georgia, serif';
+    x.fillText('TJ Murphy · Designed 2008 · First Steel Prototype 2026', W / 2, 98);
+
+    x.strokeStyle = '#755d2e'; x.lineWidth = 2;
+    x.beginPath(); x.moveTo(76, 142); x.lineTo(W - 76, 142); x.stroke();
+
+    // Word-wrap PLAQUE_TEXT cleanly
+    x.fillStyle = '#f2e8d5';
+    x.font = '400 31px Georgia, serif';
+    x.textAlign = 'left';
+    const maxW = W - 136;
+    const words = PLAQUE_TEXT.split(' ');
+    const lines = [];
+    let line = '';
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (x.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+      else line = test;
+    }
+    if (line) lines.push(line);
+    let y = 172;
+    for (const ln of lines) {
+      x.fillText(ln, 68, y);
+      y += 45;
+    }
+
+    x.fillStyle = '#a89674';
+    x.font = '500 22px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.fillText('Step inside · Use the control plinth to explore the lighting modes', W / 2, H - 62);
+
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
     return t;
   }
 
@@ -170,7 +236,6 @@
       const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
       m.position.set(px, py, pz); m.rotation.set(rx, ry, 0); envScene.add(m);
     };
-    // High-contrast dark room + warm amber bands + crisp specular ribs for folded stainless steel
     addPanel(5, 2.4, 0x4d3216, 0, 0, -4.5, 0, 0);
     addPanel(5, 2.4, 0x4d3216, 0, 0, 4.5, 0, Math.PI);
     addPanel(5, 2.4, 0x5a3a18, -4.5, 0, 0, 0, Math.PI / 2);
@@ -179,63 +244,48 @@
     addPanel(8, 0.35, 0x627898, 0, 3.8, 3.2, -0.55, Math.PI);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const col = (i % 2 === 0) ? 0xfff0d4 : 0x8ea6c8;
+      const col = i % 2 === 0 ? 0xffcb80 : 0xa0b4d0;
       const strip = new T.Mesh(new T.PlaneGeometry(0.18, 4.2), new T.MeshBasicMaterial({ color: col, side: T.DoubleSide }));
-      strip.position.set(Math.cos(a) * 3.6, 0.1, Math.sin(a) * 3.6);
-      strip.lookAt(0, 0.1, 0);
+      strip.position.set(Math.cos(a) * 3.8, 0.5, Math.sin(a) * 3.8);
+      strip.lookAt(0, 0.5, 0);
       envScene.add(strip);
     }
-    const prevSM = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    const rt = pmrem.fromScene(envScene, 0.018);
-    renderer.shadowMap.autoUpdate = prevSM;
-    envScene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    const envRT = pmrem.fromScene(envScene, 0.04);
     pmrem.dispose();
-    return rt;
+    return envRT;
   }
 
-  // Bake all 63 rung projections from the REAL GLB geometry into ONE cylindrical shadow map.
-  // Each bake camera sits tucked inside the back corner of that rung's triangular outer spine
-  // and looks straight through the laser-cut ambigram letters onto the far hexagonal walls
-  // (white = steel/spine blocks light, black = laser-cut ambigram opening passes light).
-  function bake63LedCylMap(T, renderer, silScene, mapSize) {
+  function bakeCylShadowMap(T, renderer, silScene, mapSize) {
     const rt = new T.WebGLRenderTarget(mapSize, mapSize, {
-      generateMipmaps: false,
-      minFilter: T.LinearFilter,
-      magFilter: T.LinearFilter,
-      wrapS: T.RepeatWrapping,
-      wrapT: T.ClampToEdgeWrapping,
-      type: T.UnsignedByteType
+      minFilter: T.LinearFilter, magFilter: T.LinearFilter,
+      format: T.RGBAFormat, type: T.UnsignedByteType,
+      wrapS: T.RepeatWrapping, wrapT: T.ClampToEdgeWrapping,
+      depthBuffer: true, stencilBuffer: false, generateMipmaps: false,
     });
-
     const prevRT = renderer.getRenderTarget();
+    const prevVP = new T.Vector4(), prevSc = new T.Vector4();
+    renderer.getViewport(prevVP); renderer.getScissor(prevSc);
+    const prevScissor = renderer.getScissorTest();
     const prevCol = renderer.getClearColor(new T.Color());
     const prevAlpha = renderer.getClearAlpha();
     const prevAU = renderer.shadowMap.autoUpdate;
-    const prevScissor = renderer.getScissorTest();
-    const prevVP = renderer.getViewport(new T.Vector4());
-    const prevSc = renderer.getScissor(new T.Vector4());
     renderer.shadowMap.autoUpdate = false;
 
-    // Clear entire cylindrical shadow map to WHITE (occluded/dark shadow outside each hooded spine window)
     renderer.setRenderTarget(rt);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, mapSize, mapSize);
     renderer.setClearColor(0xffffff, 1);
     renderer.clear();
 
-    // From the back corner of the triangular outer spine (r = 0.196 raw -> 0.0724 m),
-    // the ambigram cutout plate sits ~0.078 m ahead, subtending ~42 deg horiz x ~15 deg vert.
     const cam = new T.PerspectiveCamera(15.5, 2.35, 0.012, 0.145);
-    const rowH = mapSize / ROOM.rungs;
-    const winFrac = 0.100; // ~36.0 deg horizontal window framed tightly inside the letter plate
-    const winW = Math.round(mapSize * winFrac);
+    const rowH = mapSize / DOME.rungs;
+    const winW = Math.round(mapSize * 0.100);
     const rLed = LED_R_RAW * SCALE;
     renderer.setScissorTest(true);
     renderer.setClearColor(0x000000, 1);
 
-    for (let k = 0; k < ROOM.rungs; k++) {
-      const y = ROOM.plinthH + (0.1270 + k * 0.05079) * SCALE;
+    for (let k = 0; k < DOME.rungs; k++) {
+      const y = DOME.plinthH + (0.1270 + k * 0.05079) * SCALE;
       const phiLed = LED_PHI0 + k * DPHI;
       const phiOut = OUT_PHI0 + k * DPHI;
       const lx = Math.cos(phiLed) * rLed;
@@ -244,13 +294,11 @@
       cam.lookAt(lx + Math.cos(phiOut), y, lz + Math.sin(phiOut));
       cam.updateMatrixWorld();
 
-      // Map outgoing projection azimuth phiOut to u in [0, 1), matching atan(sz, sx) in wall shader
       const uCenter = ((phiOut / (Math.PI * 2)) % 1 + 1) % 1;
       const yPx = Math.floor(k * rowH);
       const hPx = Math.max(2, Math.ceil((k + 1) * rowH) - yPx);
       const x0 = Math.round(uCenter * mapSize - winW / 2);
 
-      // Render with horizontal wrap so rungs crossing u=0/1 stay seamless
       for (const shift of [0, -mapSize, mapSize]) {
         const sx = x0 + shift;
         const cx0 = Math.max(0, sx), cx1 = Math.min(mapSize, sx + winW);
@@ -271,17 +319,21 @@
     return rt;
   }
 
-  function makeProjectedWallMat(T, dummyTex, uniformsOut) {
+  // Projected ambigram shader supporting circular wall, hemispherical dome, floor, and all 5 lighting modes
+  function makeProjectedWallMat(T, dummyTex, rungTex, wallH, uniformsOut) {
     const U = {
       uCylMap: { value: dummyTex },
+      uRungCol: { value: rungTex },
       uPx: { value: 1 / 2048 },
       uTime: { value: 0 },
       uSpin: { value: 0 },
       uReady: { value: 0 },
-      uPlinthH: { value: ROOM.plinthH },
-      uPlinthR: { value: ROOM.plinthR },
-      uHelixH: { value: ROOM.targetH },
-      uCeilH: { value: CH }
+      uPlinthH: { value: DOME.plinthH },
+      uPlinthR: { value: DOME.plinthR },
+      uHelixH: { value: DOME.targetH },
+      uWallH: { value: wallH },
+      uSpotOn: { value: 0 },
+      uSpotAz: { value: -Math.PI / 2 },
     };
     Object.assign(uniformsOut, U);
 
@@ -298,14 +350,8 @@
     const FS = [
       'precision highp float;',
       'uniform sampler2D uCylMap;',
-      'uniform float uPx;',
-      'uniform float uTime;',
-      'uniform float uSpin;',
-      'uniform float uReady;',
-      'uniform float uPlinthH;',
-      'uniform float uPlinthR;',
-      'uniform float uHelixH;',
-      'uniform float uCeilH;',
+      'uniform sampler2D uRungCol;',
+      'uniform float uPx, uTime, uSpin, uReady, uPlinthH, uPlinthR, uHelixH, uWallH, uSpotOn, uSpotAz;',
       'varying vec3 vLocal;',
       'varying vec3 vNorm;',
       'float sampleCyl(vec2 uv) {',
@@ -316,17 +362,15 @@
       '}',
       'void main() {',
       '  float grain = fract(sin(dot(floor(vLocal.xz * 36.0 + vLocal.y * 36.0), vec2(12.9898, 78.233))) * 43758.5453);',
-      '  float facet = 0.80 + 0.20 * abs(vNorm.x * 0.7 + vNorm.z * 0.5);',
+      '  float facet = 0.82 + 0.18 * abs(vNorm.x * 0.7 + vNorm.z * 0.5);',
       '  vec3 baseCol = vec3(0.022, 0.025, 0.034) * facet * (0.90 + 0.20 * grain);',
       '  float rXZ = length(vLocal.xz);',
       '  vec3 center = vec3(0.0, uPlinthH + uHelixH * 0.5, 0.0);',
-      '  vec3 dC = vLocal - center;',
-      '  float distC = length(dC);',
-      '  float ndl = max(dot(vNorm, -normalize(dC)), 0.0);',
-      '  // Subtle warm dark-room ambient spill near sculpture',
-      '  vec3 col = baseCol + vec3(0.034, 0.026, 0.018) / (1.0 + 0.18 * distC * distC);',
-      '  if (uReady > 0.5 && ndl > 0.001) {',
-      '    // Rotate room-local XZ into the spinning sculpture frame (inverse of Three.js Y-rotation by uSpin)',
+      '  vec3 toC = center - vLocal;',
+      '  float distC = max(0.35, length(toC));',
+      '  float ndl = max(0.0, dot(normalize(vNorm), normalize(toC)));',
+      '  vec3 col = baseCol + vec3(0.038, 0.026, 0.014) * (1.0 / (0.65 + 0.16 * distC * distC)) * (0.35 + 0.65 * ndl);',
+      '  if (uReady > 0.5 && rXZ > 0.08) {',
       '    float cs = cos(uSpin), sn = sin(uSpin);',
       '    float sx = vLocal.x * cs - vLocal.z * sn;',
       '    float sz = vLocal.x * sn + vLocal.z * cs;',
@@ -334,41 +378,83 @@
       '    float u = fract(ang / 6.28318530718);',
       '    float v = 0.0;',
       '    float surfWeight = 1.0;',
-      '    if (abs(vNorm.y) < 0.5) {',
-      '      // Hexagonal dark walls: project ~14 rungs across 4.2 m height so ambigram cutouts sweep crisply',
-      '      float wy = clamp(vLocal.y / uCeilH, 0.0, 1.0);',
-      '      v = mix(0.32, 0.56, wy);',
-      '      surfWeight = smoothstep(0.0, 0.05, wy) * smoothstep(1.0, 0.93, wy);',
-      '    } else if (vNorm.y > 0.5) {',
-      '      // Dark hexagonal floor: lower rungs project radially outward from plinth',
+      '    if (vLocal.y <= 0.04) {',
       '      float fr = clamp((rXZ - uPlinthR) / 3.0, 0.0, 1.0);',
-      '      v = mix(0.05, 0.28, fr);',
-      '      surfWeight = smoothstep(uPlinthR + 0.05, uPlinthR + 0.42, rXZ) * (1.0 - 0.50 * fr) * 0.72;',
+      '      v = mix(0.04, 0.28, fr);',
+      '      surfWeight = smoothstep(uPlinthR + 0.05, uPlinthR + 0.40, rXZ) * (1.0 - 0.45 * fr) * 0.72;',
       '      col *= mix(0.32, 1.0, smoothstep(uPlinthR, uPlinthR + 0.25, rXZ));',
+      '    } else if (vLocal.y <= uWallH + 0.04) {',
+      '      float wy = clamp(vLocal.y / uWallH, 0.0, 1.0);',
+      '      v = mix(0.26, 0.68, wy);',
+      '      surfWeight = smoothstep(0.0, 0.05, wy) * smoothstep(1.0, 0.96, wy);',
       '    } else {',
-      '      // Dark hexagonal ceiling: upper rungs project radially outward',
-      '      float cr = clamp(rXZ / 3.3, 0.0, 1.0);',
-      '      v = mix(0.95, 0.68, cr);',
-      '      surfWeight = smoothstep(0.15, 0.60, rXZ) * (1.0 - 0.45 * cr) * 0.62;',
+      '      // Hemispherical dome ceiling: upper rungs sweep gracefully toward the zenith',
+      '      float dy = clamp((vLocal.y - uWallH) / 2.25, 0.0, 1.0);',
+      '      v = mix(0.68, 0.97, dy);',
+      '      surfWeight = smoothstep(0.0, 0.06, dy) * smoothstep(1.0, 0.85, dy) * 0.88;',
       '    }',
       '    float occ = sampleCyl(vec2(u, v));',
       '    float open = 1.0 - smoothstep(0.20, 0.68, occ);',
-      '    float pulse = 1.0 + 0.04 * sin(uTime * 1.4 - v * 12.0);',
-      '    float atten = 1.0 / (0.38 + 0.065 * distC * distC);',
+      '    vec4 rc = texture2D(uRungCol, vec2(clamp(v, 0.008, 0.992), 0.5));',
+      '    float pulse = 1.0 + 0.03 * sin(uTime * 1.4 - v * 12.0);',
+      '    float atten = 1.0 / (0.36 + 0.060 * distC * distC);',
       '    float L = open * ndl * surfWeight * atten * pulse;',
-      '    vec3 beamCol = vec3(1.0, 0.80, 0.46) * 1.30;',
-      '    col += beamCol * L;',
+      '    col += rc.rgb * rc.a * 1.55 * L;',
+      '    // Mode 4 Spotlight: warm spotlight cone + helix cutout shadow cast onto aimed wall quadrant (zero THREE.Light)',
+      '    if (uSpotOn > 0.5 && vLocal.y > 0.04) {',
+      '      float wallAz = atan(vLocal.z, vLocal.x);',
+      '      float da = atan(sin(wallAz - uSpotAz), cos(wallAz - uSpotAz));',
+      '      float cone = smoothstep(0.62, 0.10, abs(da)) * smoothstep(0.0, 0.35, vLocal.y) * smoothstep(uWallH + 1.6, uWallH * 0.7, vLocal.y);',
+      '      float shadowMask = mix(0.18, 1.0, open);',
+      '      col += vec3(1.0, 0.93, 0.80) * cone * shadowMask * 0.78;',
+      '    }',
       '  }',
-      '  // Soft highlight rolloff so golden letter projections stay rich and legible',
-      '  col = col / (1.0 + col * 0.52);',
+      '  col = col / (1.0 + col * 0.50);',
       '  gl_FragColor = vec4(col, 1.0);',
       '}'
     ].join('\n');
 
     return new T.ShaderMaterial({
       uniforms: U, vertexShader: VS, fragmentShader: FS,
-      side: T.FrontSide, toneMapped: true
+      side: T.FrontSide, toneMapped: true,
     });
+  }
+
+  // Build circular drum wall with doorway cut at +z (theta = +PI/2)
+  function makeCircularWallWithDoorGeo(T, R, H, doorW, doorH, inward) {
+    const segs = 64;
+    const halfAng = Math.asin(Math.min(0.95, (doorW / 2) / R));
+    const doorCenter = Math.PI / 2; // +z in (R*cos(a), y, R*sin(a))
+    const pos = [], norm = [], idx = [];
+    let vi = 0;
+
+    function addArcBand(a0, a1, y0, y1, nSteps) {
+      const base = vi;
+      for (let i = 0; i <= nSteps; i++) {
+        const a = a0 + (a1 - a0) * (i / nSteps);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const nx = inward ? -ca : ca, nz = inward ? -sa : sa;
+        pos.push(R * ca, y0, R * sa, R * ca, y1, R * sa);
+        norm.push(nx, 0, nz, nx, 0, nz);
+        vi += 2;
+      }
+      for (let i = 0; i < nSteps; i++) {
+        const b = base + i * 2;
+        if (inward) idx.push(b, b + 3, b + 1, b, b + 2, b + 3);
+        else idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
+      }
+    }
+
+    // Main circular wall from doorCenter + halfAng around to doorCenter + 2*PI - halfAng
+    addArcBand(doorCenter + halfAng, doorCenter + Math.PI * 2 - halfAng, 0, H, segs);
+    // Transom strip above the doorway
+    addArcBand(doorCenter - halfAng, doorCenter + halfAng, doorH, H, 10);
+
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new T.Float32BufferAttribute(norm, 3));
+    g.setIndex(idx);
+    return g;
   }
 
   function makeTransformedPlane(T, w, h, px, py, pz, rx, ry, rz) {
@@ -383,265 +469,518 @@
   function makeHexCapGeo(T, yPos, faceUp) {
     const shape = new T.Shape();
     for (let i = 0; i < 6; i++) {
-      const [vx, vz] = HEX_VERTS_LOCAL[i];
-      if (i === 0) shape.moveTo(vx, vz);
-      else shape.lineTo(vx, vz);
+      const [vx, vz] = HEX_VERTS[i];
+      if (i === 0) shape.moveTo(vx, vz); else shape.lineTo(vx, vz);
     }
     shape.closePath();
     const geo = new T.ShapeGeometry(shape);
     const m = new T.Matrix4();
-    const rx = faceUp ? -Math.PI / 2 : Math.PI / 2;
-    const q = new T.Quaternion().setFromEuler(new T.Euler(rx, 0, 0, 'XYZ'));
+    const q = new T.Quaternion().setFromEuler(new T.Euler(faceUp ? -Math.PI / 2 : Math.PI / 2, 0, 0, 'XYZ'));
     m.compose(new T.Vector3(0, yPos, 0), q, new T.Vector3(1, 1, 1));
     geo.applyMatrix4(m);
     return geo;
   }
+
+  // ---- Deep-link views ----
+  const VIEWS = {
+    'helix-dome': [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, 0.04],
+    'meme-gene': [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, 0.04],
+    'helix-annex': [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, 0.04],
+    'helix-dark-room': [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, 0.04],
+    'helix-exterior': [DOME.cx - 0.6, -24.5, DOME.cx, DOME.cz + 2.5, 0.04],
+    'helix-plinth': [DOME.cx - 0.5, DOME.cz + 5.55, DOME.cx + DOME.ctrlLocal[0], DOME.cz + DOME.ctrlLocal[1], -0.22],
+    'map-panel': [-4.2, -26.4, -7.30, -27.25, -0.02],
+  };
 
   function install(g) {
     const T = g.THREE, scene = g.scene, cam = g.camera, renderer = g.renderer;
     const isMob = (g.tier === 'low') || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
     const mapSize = isMob ? 1024 : 2048;
 
-    const root = new T.Group();
-    root.name = 'helixAnnex1030';
-    const o = kW(ROOM.cx, ROOM.cz);
-    root.position.set(o[0], KINO.rise, o[1]);
-    root.rotation.y = Math.atan2(KINO.F[0], KINO.F[1]);
-    root.visible = false;
-    scene.add(root);
-
-    let spinAngle = 0;
+    const qUrl = new URLSearchParams(location.search);
+    let domeOn = qUrl.get('dome') !== '0';
+    let mode = Math.min(5, Math.max(1, parseInt(qUrl.get('mode') || '3', 10) || 3)); // default 3 Full light
+    let rgb = qUrl.get('rgb') === '1';
     let spinOn = true;
+    let spinAngle = 0, spinTravel = 0, waveClock = 0, rainbowClock = 0;
+    let spotShadowAz = -Math.PI / 2;
 
-    const st = window.__helixAnnex1030 = {
-      built: true, loaded: false, loading: false, active: false, baked: false,
-      version: 1034, shape: 'hexagon', doorCount: 1, lightLoc: 'outer-spine-back-corner',
-      mapSize, isMob, targetH: ROOM.targetH, scale: SCALE, rungs: ROOM.rungs, omega: OMEGA,
-      root, errs: 0, frames: 0,
-      room: { cx: ROOM.cx, cz: ROOM.cz, apothem: AP, radius: HEX_R, uVest: ROOM.uVest, uEast: ROOM.uEast, ceilH: CH },
-      get spinAngle() { return spinAngle; },
-      setSpin(on) { spinOn = !!on; },
-      setSpinAngle(rad) {
-        spinAngle = ((rad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        if (helixGrp) helixGrp.rotation.y = spinAngle;
-        wallUniforms.uSpin.value = spinAngle;
-        return spinAngle;
-      }
-    };
-
-    // Register hexagonal dark room polygon + single door in TAGS world & minimap
-    try {
-      const hexPolyWorld = HEX_VERTS_LOCAL.map(([dx, dz]) => kW(ROOM.cx + dx, ROOM.cz + dz));
-      const doorWorld = kW(ROOM.uHall, ROOM.doors[0].v);
-      const W = g.tags && g.tags.world;
-      if (W && Array.isArray(W.rooms) && !W.rooms.some(r => r.id === 'kinoteka-hex-dark-room')) {
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        for (const [px, pz] of hexPolyWorld) {
-          minX = Math.min(minX, px); maxX = Math.max(maxX, px);
-          minZ = Math.min(minZ, pz); maxZ = Math.max(maxZ, pz);
-        }
-        W.rooms.push({
-          id: 'kinoteka-hex-dark-room',
-          label: 'The Patterns That Pattern Us',
-          kind: 'room',
-          center: o,
-          radius: HEX_R,
-          apothem: AP,
-          poly: hexPolyWorld,
-          bounds: { minX, maxX, minZ, maxZ },
-          wallH: CH
-        });
-      }
-      const hexDoor = {
-        x: doorWorld[0], z: doorWorld[1],
-        nx: KINO.T[0], nz: KINO.T[1],
-        width: ROOM.doorW,
-        room: 'kinoteka-hex-dark-room',
-        to: 'kino800'
-      };
-      if (g.tags && g.tags.minimap && typeof g.tags.minimap.setData === 'function' && W) {
-        g.tags.minimap.setData({ rooms: W.rooms, doors: [...(g.tags.doors || []), hexDoor], checkout: { x: 0, z: 0, width: 3.2 } });
-      }
-      st.hexPolyWorld = hexPolyWorld;
-    } catch (e) {
-      console.warn('[helixAnnex1030] minimap/room register:', e);
+    const ledAxis = [];
+    for (let k = 0; k < DOME.rungs; k++) {
+      const po = (183.5 - k * 22.5) * Math.PI / 180;
+      ledAxis.push(Math.atan2(Math.sin(po), Math.cos(po)));
     }
+    const weights = new Float32Array(DOME.rungs);
+    const colors = Array.from({ length: DOME.rungs }, () => new T.Color());
+    const WARM = new T.Color(1.0, 0.80, 0.46);
+    const AMBER = new T.Color(1.0, 0.55, 0.12);
 
-    const prevFloor = window.__floorH800;
-    window.__floorH800 = (wx, wz) => {
-      const [u, v] = kL(wx, wz);
-      if (inAnnex(u, v)) return KINO.rise;
-      return prevFloor ? prevFloor(wx, wz) : null;
-    };
-    (window.__walkExtra = window.__walkExtra || []).push((wx, wz) => {
-      const curY = cam.position.y - 1.6;
-      if (Math.abs(curY - KINO.rise) > 0.6) return false;
-      const [u, v] = kL(wx, wz);
-      // Single dark vestibule doorway corridor
-      if (u >= 5.5 && u <= ROOM.uVest + 0.36) {
-        return Math.abs(v - ROOM.doors[0].v) < ROOM.doorW / 2 - 0.28;
-      }
-      // Inside regular hexagonal chamber (0.35 m wall margin, clear of central plinth)
-      if (inHexLocal(u - ROOM.cx, v - ROOM.cz, 0.35)) {
-        if (Math.hypot(u - ROOM.cx, v - ROOM.cz) < ROOM.plinthR + 0.26) return false;
-        return true;
-      }
-      return false;
-    });
-
-    const hall = scene.getObjectByName('kino800-hall');
-    if (hall) {
-      const rise = KINO.rise;
-      const segs = (v0, v1) => {
-        const out = []; let v = v0;
-        for (const d of [...ROOM.doors].sort((a, b) => a.v - b.v)) {
-          out.push([v, d.v - ROOM.doorW / 2]); v = d.v + ROOM.doorW / 2;
-        }
-        out.push([v, v1]); return out;
-      };
-      for (const m of [...hall.children]) {
-        // Hide only the single east-wall sconce globe/bracket sitting over our single doorway (v = 18.15)
-        if (m.isMesh && m.position.x > 5.4 && m.position.y > rise + 2.5 && m.position.y < rise + 3.6) {
-          if (ROOM.doors.some(d => Math.abs(m.position.z - d.v) < 0.35)) { m.visible = false; continue; }
-        }
-        const p = m.geometry && m.geometry.parameters;
-        if (!m.isMesh || !p || p.width !== 14 || Math.abs(m.position.x - 5.97) > 0.03) continue;
-        const H = p.height, y0 = m.position.y - H / 2;
-        m.visible = false;
-        const addSeg = (va, vb, ya, yb) => {
-          if (vb - va < 0.01 || yb - ya < 0.01) return;
-          const q = new T.Mesh(new T.PlaneGeometry(vb - va, yb - ya), m.material);
-          q.position.set(m.position.x, (ya + yb) / 2, (va + vb) / 2);
-          q.rotation.copy(m.rotation);
-          q.name = 'helixAnnex1030-hallwall';
-          q.userData.decor800 = true; q.userData.noRay = true; q.userData.decor = true; q.userData.noGrab = true;
-          hall.add(q);
-        };
-        for (const [va, vb] of segs(11, 25)) addSeg(va, vb, y0, y0 + H);
-        for (const d of ROOM.doors) addSeg(d.v - ROOM.doorW / 2, d.v + ROOM.doorW / 2, Math.max(y0, rise + ROOM.doorH), y0 + H);
-      }
-      const brass = new T.MeshBasicMaterial({ color: 0xc9a24a });
-      const dark = new T.MeshBasicMaterial({ color: 0x0b0b0e });
-      for (const d of ROOM.doors) {
-        for (const s of [-1, 1]) {
-          const j = new T.Mesh(new T.PlaneGeometry(0.10, ROOM.doorH), brass);
-          j.position.set(5.96, rise + ROOM.doorH / 2, d.v + s * (ROOM.doorW / 2 + 0.05));
-          j.rotation.y = -Math.PI / 2;
-          j.userData.decor800 = true; j.userData.noRay = true; j.userData.decor = true; j.userData.noGrab = true;
-          hall.add(j);
-        }
-        const top = new T.Mesh(new T.PlaneGeometry(ROOM.doorW + 0.2, 0.10), brass);
-        top.position.set(5.96, rise + ROOM.doorH + 0.05, d.v);
-        top.rotation.y = -Math.PI / 2;
-        top.userData.decor800 = true; top.userData.noRay = true; top.userData.decor = true; top.userData.noGrab = true;
-        hall.add(top);
-
-        const th = new T.Mesh(new T.PlaneGeometry(0.24, ROOM.doorW), dark);
-        th.position.set(6.02, rise + 0.014, d.v);
-        th.rotation.x = -Math.PI / 2;
-        th.userData.decor800 = true; th.userData.noRay = true; th.userData.decor = true; th.userData.noGrab = true;
-        hall.add(th);
-
-        const signTex = makeHeaderSign(T, d.label, true);
-        const sign = new T.Mesh(new T.PlaneGeometry(1.65, 0.23), new T.MeshBasicMaterial({ map: signTex, toneMapped: false }));
-        sign.position.set(5.94, rise + ROOM.doorH + 0.28, d.v);
-        sign.rotation.y = -Math.PI / 2;
-        sign.userData.decor800 = true; sign.userData.noRay = true; sign.userData.decor = true; sign.userData.noGrab = true;
-        hall.add(sign);
-      }
-    }
+    // 63x1 RGBA DataTexture carrying live per-rung color * weight into wall/dome shader (252 bytes)
+    const rungData = new Uint8Array(DOME.rungs * 4);
+    const rungTex = new T.DataTexture(rungData, DOME.rungs, 1, T.RGBAFormat);
+    rungTex.minFilter = T.LinearFilter; rungTex.magFilter = T.LinearFilter;
+    rungTex.wrapS = T.ClampToEdgeWrapping; rungTex.wrapT = T.ClampToEdgeWrapping;
+    rungTex.needsUpdate = true;
 
     const dummyTex = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     dummyTex.needsUpdate = true;
-    const wallUniforms = {};
-    const wallMat = makeProjectedWallMat(T, dummyTex, wallUniforms);
-    wallUniforms.uPx.value = 1 / mapSize;
-    st.wallUniforms = wallUniforms;
 
     const tagDecor = m => {
-      m.userData.decor800 = true; m.userData.noRay = true; m.userData.decor = true; m.userData.noGrab = true;
+      m.userData.decor = true; m.userData.noRay = true; m.userData.noGrab = true;
+      m.castShadow = false; m.receiveShadow = false;
       return m;
     };
 
-    const addWall = (w, h, px, py, pz, rx, ry, rz, mat, name) => {
-      const mesh = tagDecor(new T.Mesh(makeTransformedPlane(T, w, h, px, py, pz, rx, ry, rz), mat));
-      mesh.name = name || 'helixAnnex1030-wall';
-      root.add(mesh);
-      return mesh;
-    };
-
-    // Hexagonal floor and ceiling
-    const floorMesh = tagDecor(new T.Mesh(makeHexCapGeo(T, 0.005, true), wallMat));
-    floorMesh.name = 'helixAnnex1030-floor';
-    root.add(floorMesh);
-
-    const ceilMesh = tagDecor(new T.Mesh(makeHexCapGeo(T, CH, false), wallMat));
-    ceilMesh.name = 'helixAnnex1030-ceil';
-    root.add(ceilMesh);
-
-    // 6 hexagonal walls: i = 0 (east), 1 (NE), 2 (NW), 3 (west with single door), 4 (SW), 5 (SE)
-    const wallNames = ['east', 'ne', 'nw', 'west', 'sw', 'se'];
-    for (let i = 0; i < 6; i++) {
-      if (i === 3) continue; // West wall is split around the single doorway below
-      const a = (i * Math.PI) / 3;
-      const nx = Math.cos(a), nz = Math.sin(a);
-      const ry = Math.atan2(-nx, -nz);
-      addWall(SIDE, CH, AP * nx, CH / 2, AP * nz, 0, ry, 0, wallMat, 'helixAnnex1030-' + wallNames[i]);
+    // =========================================================================
+    // 1. NEW DOMED CIRCULAR ROOM AT FRONT ENTRANCE (cx = 1.6, cz = -33.4, y = 0)
+    // =========================================================================
+    // Align the whole dome (including its apron, title, plaque and plinths) with the fence opening.
+    const startFences = (g.tags && g.tags.world && g.tags.world.fences) || [];
+    const fenceW = startFences.find(f => f.id === 'courtyard-start-outer-fence-w');
+    const fenceE = startFences.find(f => f.id === 'courtyard-start-outer-fence-e');
+    if (fenceW && fenceE) DOME.cx = (fenceW.x1 + fenceE.x0) / 2;
+    for (const k of Object.keys(VIEWS)) {
+      if (k === 'map-panel') continue;
+      const v = VIEWS[k];
+      if (k === 'helix-exterior') { VIEWS[k] = [DOME.cx, -24.5, DOME.cx, DOME.cz + 2.5, 0.04]; }
+      else if (k === 'helix-plinth') { VIEWS[k] = [DOME.cx - 0.5, DOME.cz + 5.55, DOME.cx + DOME.ctrlLocal[0], DOME.cz + DOME.ctrlLocal[1], v[4]]; }
+      else { VIEWS[k] = [DOME.cx - 0.5, DOME.cz + 2.35, DOME.cx, DOME.cz, v[4]]; }
     }
+    const domeRoot = new T.Group();
+    domeRoot.name = 'helixDome1084';
+    domeRoot.position.set(DOME.cx, 0, DOME.cz);
+    domeRoot.rotation.set(0, 0, 0); // door faces +z, toward the fence opening
+    domeRoot.visible = domeOn;
+    scene.add(domeRoot);
 
-    // West wall (x = -AP, facing +x, spans z in [-SIDE/2, +SIDE/2]) split around the single centered door (z in [-doorW/2, +doorW/2])
-    const halfSide = SIDE / 2;
-    const halfDoor = ROOM.doorW / 2;
-    const sideSegW = halfSide - halfDoor;
-    if (sideSegW > 0.01) {
-      addWall(sideSegW, CH, -AP, CH / 2, -(halfDoor + sideSegW / 2), 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-west-s');
-      addWall(sideSegW, CH, -AP, CH / 2, +(halfDoor + sideSegW / 2), 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-west-n');
-    }
-    addWall(ROOM.doorW, CH - ROOM.doorH, -AP, ROOM.doorH + (CH - ROOM.doorH) / 2, 0, 0, Math.PI / 2, 0, wallMat, 'helixAnnex1030-transom');
+    const domeUniforms = {};
+    const domeWallMat = makeProjectedWallMat(T, dummyTex, rungTex, DOME.wallH, domeUniforms);
 
-    // Single dark vestibule connecting Kinoteka hall east wall (u = 6.0) to hex room west face (u = 6.95)
-    const vestMat = new T.MeshBasicMaterial({ color: 0x060609, side: T.DoubleSide });
-    const vestL = ROOM.uVest - ROOM.uHall;
-    const vestX = -AP - vestL / 2;
-    const addV = (w, h, px, py, pz, rx, ry) => {
-      const m = tagDecor(new T.Mesh(new T.PlaneGeometry(w, h), vestMat));
-      m.position.set(px, py, pz); m.rotation.set(rx, ry, 0);
-      root.add(m);
-    };
-    addV(vestL, ROOM.doorW, vestX, 0.008, 0, -Math.PI / 2, 0);
-    addV(vestL, ROOM.doorW, vestX, ROOM.doorH, 0, Math.PI / 2, 0);
-    addV(vestL, ROOM.doorH, vestX, ROOM.doorH / 2, -halfDoor, 0, 0);
-    addV(vestL, ROOM.doorH, vestX, ROOM.doorH / 2, +halfDoor, 0, Math.PI);
-    const exTex = makeHeaderSign(T, 'KINOTEKA HALL');
-    const ex = tagDecor(new T.Mesh(new T.PlaneGeometry(1.4, 0.20), new T.MeshBasicMaterial({ map: exTex, toneMapped: false })));
-    ex.position.set(-AP + 0.03, ROOM.doorH + 0.24, 0);
-    ex.rotation.y = Math.PI / 2;
-    root.add(ex);
+    // Interior circular drum wall (with doorway opening at +z)
+    const inWall = tagDecor(new T.Mesh(makeCircularWallWithDoorGeo(T, DOME.R, DOME.wallH, DOME.doorW, DOME.doorH, true), domeWallMat));
+    inWall.name = 'helixDome1084-inWall';
+    domeRoot.add(inWall);
 
-    // Dark plinth (0.88 m tall, clean non-overlapping cap & collar so zero z-fighting)
+    // Interior floor (circular dark floor receiving projected lower-rung shadows)
+    const inFloor = tagDecor(new T.Mesh(new T.CircleGeometry(DOME.R + 0.04, 64), domeWallMat));
+    inFloor.rotation.x = -Math.PI / 2; inFloor.position.y = 0.015;
+    inFloor.name = 'helixDome1084-inFloor';
+    domeRoot.add(inFloor);
+
+    // Interior hemispherical dome cap (SphereGeometry upper hemisphere, BackSide so normals point inward!)
+    const inDomeGeo = new T.SphereGeometry(DOME.R, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2);
+    // Flip normals inward and bake position transform so vLocal in shader matches room coordinates
+    inDomeGeo.scale(1, DOME.domeScaleY, 1);
+    inDomeGeo.translate(0, DOME.wallH, 0);
+    // Invert winding & normals so FrontSide renders cleanly on interior
+    const dPos = inDomeGeo.attributes.position, dNorm = inDomeGeo.attributes.normal, dIdx = inDomeGeo.index;
+    for (let i = 0; i < dNorm.count; i++) dNorm.setXYZ(i, -dNorm.getX(i), -dNorm.getY(i), -dNorm.getZ(i));
+    for (let i = 0; i < dIdx.count; i += 3) { const b = dIdx.getX(i + 1); dIdx.setX(i + 1, dIdx.getX(i + 2)); dIdx.setX(i + 2, b); }
+    inDomeGeo.index.needsUpdate = true; dNorm.needsUpdate = true;
+    const inDome = tagDecor(new T.Mesh(inDomeGeo, domeWallMat));
+    inDome.name = 'helixDome1084-inDome';
+    domeRoot.add(inDome);
+
+    // Exterior architecture: travertine drum + cornice + dome + bronze oculus + portal + walkway apron
+    const travMat = new T.MeshStandardMaterial({ color: 0xe4d7c1, roughness: 0.72, metalness: 0.06 });
+    const domeExtMat = new T.MeshStandardMaterial({ color: 0xd9cbb3, roughness: 0.65, metalness: 0.12 });
+    const bronzeMat = new T.MeshStandardMaterial({ color: 0x3b332a, roughness: 0.48, metalness: 0.68 });
+    const brassMat = new T.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.34, metalness: 0.82 });
+    const vestDarkMat = new T.MeshBasicMaterial({ color: 0x07080c, side: T.DoubleSide });
+
+    const extWall = tagDecor(new T.Mesh(makeCircularWallWithDoorGeo(T, DOME.Rout, DOME.wallH + 0.08, DOME.doorW + 0.12, DOME.doorH + 0.06, false), travMat));
+    extWall.name = 'helixDome1084-extWall';
+    domeRoot.add(extWall);
+
+    // Base plinth ring & cornice ring
+    const baseRing = tagDecor(new T.Mesh(new T.CylinderGeometry(DOME.Rout + 0.08, DOME.Rout + 0.12, 0.20, 48, 1, true), bronzeMat));
+    baseRing.position.y = 0.10; domeRoot.add(baseRing);
+    const cornice = tagDecor(new T.Mesh(new T.TorusGeometry(DOME.Rout + 0.05, 0.09, 10, 48), travMat));
+    cornice.rotation.x = Math.PI / 2; cornice.position.y = DOME.wallH + 0.05; domeRoot.add(cornice);
+    const corniceTrim = tagDecor(new T.Mesh(new T.TorusGeometry(DOME.Rout + 0.10, 0.035, 8, 48), brassMat));
+    corniceTrim.rotation.x = Math.PI / 2; corniceTrim.position.y = DOME.wallH + 0.14; domeRoot.add(corniceTrim);
+
+    // Exterior dome cap + bronze oculus finial
+    const extDome = tagDecor(new T.Mesh(new T.SphereGeometry(DOME.Rout + 0.02, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), domeExtMat));
+    extDome.scale.set(1, DOME.domeScaleY, 1); extDome.position.y = DOME.wallH + 0.05;
+    extDome.name = 'helixDome1084-extDome';
+    domeRoot.add(extDome);
+    const oculus = tagDecor(new T.Mesh(new T.CylinderGeometry(0.46, 0.54, 0.18, 24), bronzeMat));
+    oculus.position.y = DOME.wallH + DOME.Rout * DOME.domeScaleY + 0.05; domeRoot.add(oculus);
+    const finial = tagDecor(new T.Mesh(new T.SphereGeometry(0.16, 16, 12), brassMat));
+    finial.position.y = DOME.wallH + DOME.Rout * DOME.domeScaleY + 0.22; domeRoot.add(finial);
+
+    // Exterior entrance portal on +z face (local z from 3.10 to 3.95, total width 3.80 m)
+    const pZ = DOME.portalZ, pDepth = 0.85, pMidZ = pZ - pDepth / 2;
+    const halfD = DOME.doorW / 2; // 0.95 m
+    // Left pier (x from -1.90 to -0.95) & Right pier (x from +0.95 to +1.90, carries the exterior plaque!)
+    const pierL = tagDecor(new T.Mesh(new T.BoxGeometry(0.95, DOME.wallH + 0.15, pDepth), travMat));
+    pierL.position.set(-halfD - 0.475, (DOME.wallH + 0.15) / 2, pMidZ); domeRoot.add(pierL);
+    const pierR = tagDecor(new T.Mesh(new T.BoxGeometry(0.95, DOME.wallH + 0.15, pDepth), travMat));
+    pierR.position.set(+halfD + 0.475, (DOME.wallH + 0.15) / 2, pMidZ); domeRoot.add(pierR);
+    // Lintel above door (y from 2.65 to 3.45, width 3.96 m)
+    const lintel = tagDecor(new T.Mesh(new T.BoxGeometry(3.96, 0.82, pDepth + 0.08), travMat));
+    lintel.position.set(0, DOME.doorH + 0.41, pMidZ + 0.02); domeRoot.add(lintel);
+    const capStone = tagDecor(new T.Mesh(new T.BoxGeometry(4.12, 0.12, pDepth + 0.18), bronzeMat));
+    capStone.position.set(0, DOME.doorH + 0.86, pMidZ + 0.02); domeRoot.add(capStone);
+
+    // Dark vestibule inner cheeks + ceiling + brass door surround
+    const cheekL = tagDecor(new T.Mesh(new T.PlaneGeometry(pDepth + 0.25, DOME.doorH), vestDarkMat));
+    cheekL.position.set(-halfD + 0.01, DOME.doorH / 2, pMidZ - 0.05); cheekL.rotation.y = Math.PI / 2; domeRoot.add(cheekL);
+    const cheekR = tagDecor(new T.Mesh(new T.PlaneGeometry(pDepth + 0.25, DOME.doorH), vestDarkMat));
+    cheekR.position.set(+halfD - 0.01, DOME.doorH / 2, pMidZ - 0.05); cheekR.rotation.y = -Math.PI / 2; domeRoot.add(cheekR);
+    const vestCeil = tagDecor(new T.Mesh(new T.PlaneGeometry(DOME.doorW, pDepth + 0.25), vestDarkMat));
+    vestCeil.position.set(0, DOME.doorH - 0.01, pMidZ - 0.05); vestCeil.rotation.x = Math.PI / 2; domeRoot.add(vestCeil);
+    // Brass door frame
+    const jL = tagDecor(new T.Mesh(new T.BoxGeometry(0.08, DOME.doorH + 0.06, 0.08), brassMat));
+    jL.position.set(-halfD, DOME.doorH / 2, pZ + 0.02); domeRoot.add(jL);
+    const jR = tagDecor(new T.Mesh(new T.BoxGeometry(0.08, DOME.doorH + 0.06, 0.08), brassMat));
+    jR.position.set(+halfD, DOME.doorH / 2, pZ + 0.02); domeRoot.add(jR);
+    const jT = tagDecor(new T.Mesh(new T.BoxGeometry(DOME.doorW + 0.16, 0.08, 0.08), brassMat));
+    jT.position.set(0, DOME.doorH + 0.02, pZ + 0.02); domeRoot.add(jT);
+
+    // Paved travertine entrance apron bridging courtyard-start to the doorway.
+    const apronStart = 3.0, apronEnd = -28.35 - DOME.cz;
+    const apron = tagDecor(new T.Mesh(new T.BoxGeometry(3.85, 0.03, apronEnd - apronStart), travMat));
+    apron.position.set(0, 0.015, (apronStart + apronEnd) / 2); apron.name = 'helixDome1084-apron';
+    domeRoot.add(apron);
+    // Widen the outside apron on the console side, without extending under the fence.
+    const sideEnd = -28.85 - DOME.cz, sideStart = 3.65;
+    const sideApron = tagDecor(new T.Mesh(new T.BoxGeometry(0.65, 0.03, sideEnd - sideStart), travMat));
+    sideApron.position.set(-2.20, 0.015, (sideStart + sideEnd) / 2); sideApron.name = 'helixDome1084-consoleApron';
+    domeRoot.add(sideApron);
+
+    // TITLE ABOVE THE DOOR: "THE PATTERNS THAT PATTERN US"
+    const titleSign = tagDecor(new T.Mesh(
+      new T.PlaneGeometry(2.96, 0.44),
+      new T.MeshBasicMaterial({ map: makeTitleSignTex(T, 'THE PATTERNS THAT PATTERN US'), toneMapped: false })
+    ));
+    titleSign.position.set(0, DOME.doorH + 0.41, pZ + 0.065);
+    titleSign.name = 'helixDome1084-titleSign';
+    domeRoot.add(titleSign);
+
+    // EXTERIOR PLAQUE ON THE OUTSIDE OF THE DOOR (right pier, eye level y = 1.45 m)
+    const plaqueFrame = tagDecor(new T.Mesh(new T.BoxGeometry(0.88, 0.66, 0.03), brassMat));
+    plaqueFrame.position.set(halfD + 0.475, 1.45, pZ + 0.015);
+    domeRoot.add(plaqueFrame);
+    const plaqueMesh = tagDecor(new T.Mesh(
+      new T.PlaneGeometry(0.84, 0.62),
+      new T.MeshBasicMaterial({ map: makeExteriorPlaqueTex(T), toneMapped: false })
+    ));
+    plaqueMesh.position.set(halfD + 0.475, 1.45, pZ + 0.035);
+    plaqueMesh.name = 'helixDome1084-plaque';
+    domeRoot.add(plaqueMesh);
+
+    // Central dark sculpture plinth (0.88 m tall)
     const plinthGrp = new T.Group(); plinthGrp.name = 'helixAnnex1030-plinth';
     const plinthMat = new T.MeshStandardMaterial({ color: 0x16181e, metalness: 0.78, roughness: 0.40 });
     const collarMat = new T.MeshStandardMaterial({ color: 0x2a2016, metalness: 0.85, roughness: 0.35 });
-    const bodyH = ROOM.plinthH - 0.056;
-    const body = new T.Mesh(new T.CylinderGeometry(ROOM.plinthR, ROOM.plinthR + 0.02, bodyH, 32), plinthMat);
-    body.position.y = 0.04 + bodyH / 2;
-    const baseRecess = new T.Mesh(new T.CylinderGeometry(ROOM.plinthR - 0.04, ROOM.plinthR - 0.04, 0.04, 24), new T.MeshBasicMaterial({ color: 0x060608 }));
-    baseRecess.position.y = 0.02;
-    const topCap = new T.Mesh(new T.CylinderGeometry(ROOM.plinthR + 0.005, ROOM.plinthR + 0.005, 0.016, 32), collarMat);
-    topCap.position.y = ROOM.plinthH - 0.008;
-    for (const m of [body, baseRecess, topCap]) plinthGrp.add(tagDecor(m));
-    root.add(plinthGrp);
+    const bodyH = DOME.plinthH - 0.056;
+    const pBody = new T.Mesh(new T.CylinderGeometry(DOME.plinthR, DOME.plinthR + 0.02, bodyH, 32), plinthMat);
+    pBody.position.y = 0.04 + bodyH / 2;
+    const pBase = new T.Mesh(new T.CylinderGeometry(DOME.plinthR - 0.04, DOME.plinthR - 0.04, 0.04, 24), new T.MeshBasicMaterial({ color: 0x050507 }));
+    pBase.position.y = 0.02;
+    const pTop = new T.Mesh(new T.CylinderGeometry(DOME.plinthR + 0.005, DOME.plinthR + 0.005, 0.016, 32), collarMat);
+    pTop.position.y = DOME.plinthH - 0.008;
+    for (const m of [pBody, pBase, pTop]) plinthGrp.add(tagDecor(m));
+    domeRoot.add(plinthGrp);
 
-    let helixGrp = null, envRT = null, cylRT = null, silScene = null;
+    // =========================================================================
+    // 2. PANEL 2: SCULPTURE CONTROL PLINTH ON THE OUTSIDE APRON
+    // =========================================================================
+    // Walls, portal and plaque are the dome's own architecture; props remain subject to doorway checks.
+    domeRoot.traverse(o => { if (o.isMesh) o.userData.domeArchitecture1084 = true; });
+    plinthGrp.traverse(o => { delete o.userData.domeArchitecture1084; });
+    const ctrlGrp = new T.Group();
+    ctrlGrp.name = 'helixControlPlinth1084';
+    ctrlGrp.position.set(DOME.ctrlLocal[0], 0, DOME.ctrlLocal[1]);
+    ctrlGrp.rotation.y = 0.30; // angled toward visitors arriving from the courtyard
+    domeRoot.add(ctrlGrp);
+
+    const pedMat = new T.MeshStandardMaterial({ color: 0x171a22, metalness: 0.72, roughness: 0.38 });
+    const ped = tagDecor(new T.Mesh(new T.BoxGeometry(0.58, 0.88, 0.38), pedMat)); ped.position.y = 0.44;
+    const pedBase = tagDecor(new T.Mesh(new T.BoxGeometry(0.66, 0.06, 0.46), brassMat)); pedBase.position.y = 0.03;
+    const pedCap = tagDecor(new T.Mesh(new T.BoxGeometry(0.62, 0.03, 0.42), brassMat)); pedCap.position.y = 0.895;
+    ctrlGrp.add(ped, pedBase, pedCap);
+
+    const SCW = 512, SCH = 420;
+    const sCv = document.createElement('canvas'); sCv.width = SCW; sCv.height = SCH;
+    const sCtx = sCv.getContext('2d');
+    const sTex = new T.CanvasTexture(sCv); sTex.colorSpace = T.SRGBColorSpace;
+    const sScreen = new T.Mesh(new T.PlaneGeometry(0.56, 0.42), new T.MeshBasicMaterial({ map: sTex, toneMapped: false }));
+    sScreen.position.set(0, 1.03, 0.04); sScreen.rotation.x = -0.58;
+    sScreen.name = 'helixPlinthScreen1084';
+    const sFrame = tagDecor(new T.Mesh(new T.BoxGeometry(0.60, 0.46, 0.03), brassMat));
+    sFrame.position.set(0, 1.015, 0.025); sFrame.rotation.x = -0.58;
+    ctrlGrp.add(sFrame, sScreen);
+
+    const sculptureHits = [];
+    function drawSculpturePlinth() {
+      sculptureHits.length = 0;
+      sCtx.fillStyle = '#0e1118'; sCtx.fillRect(0, 0, SCW, SCH);
+      sCtx.strokeStyle = '#d4ad52'; sCtx.lineWidth = 6; sCtx.strokeRect(4, 4, SCW - 8, SCH - 8);
+      sCtx.fillStyle = '#ffdf88'; sCtx.font = '700 24px Georgia, serif'; sCtx.textAlign = 'center';
+      sCtx.fillText('HELIX LIGHTING CONTROLS', SCW / 2, 36);
+
+      // 5 lighting mode buttons (2 rows)
+      const btnW = 148, btnH = 50, gap = 12;
+      for (let i = 0; i < 5; i++) {
+        const row = i < 3 ? 0 : 1;
+        const col = i < 3 ? i : i - 3;
+        const count = row === 0 ? 3 : 2;
+        const totalW = count * btnW + (count - 1) * gap;
+        const bx = (SCW - totalW) / 2 + col * (btnW + gap);
+        const by = 56 + row * (btnH + 10);
+        const on = mode === i + 1;
+        sCtx.fillStyle = on ? '#3a2d14' : '#181c26';
+        sCtx.fillRect(bx, by, btnW, btnH);
+        sCtx.strokeStyle = on ? '#ffd860' : '#4a5568';
+        sCtx.lineWidth = on ? 3 : 2; sCtx.strokeRect(bx, by, btnW, btnH);
+        sCtx.fillStyle = on ? '#fff0b8' : '#b8c4d4';
+        sCtx.font = '700 16px system-ui, sans-serif'; sCtx.textAlign = 'center';
+        sCtx.fillText(MODE_LABELS[i], bx + btnW / 2, by + 31);
+        sculptureHits.push({ kind: 'mode', val: i + 1, u0: bx / SCW, u1: (bx + btnW) / SCW, v0: 1 - (by + btnH) / SCH, v1: 1 - by / SCH });
+      }
+
+      // Every toggle registered with group === 'sculpture'
+      const sToggles = helixToggles.list('sculpture');
+      let ty = 186;
+      const maxH = Math.min(48, Math.floor((SCH - ty - 18) / Math.max(1, sToggles.length)) - 8);
+      for (const e of sToggles) {
+        if (ty + maxH > SCH - 8) break;
+        const val = e.get();
+        const isOn = e.type === 'toggle' ? !!val : true;
+        const rx = 24, rw = SCW - 48;
+        sCtx.fillStyle = isOn ? '#1e2c3e' : '#151922';
+        sCtx.fillRect(rx, ty, rw, maxH);
+        sCtx.strokeStyle = isOn ? '#e8c050' : '#4a5568';
+        sCtx.lineWidth = 2; sCtx.strokeRect(rx, ty, rw, maxH);
+        sCtx.fillStyle = '#edf2f7'; sCtx.font = '600 18px system-ui, sans-serif'; sCtx.textAlign = 'left';
+        sCtx.fillText(e.label, rx + 16, ty + maxH * 0.64);
+        sCtx.fillStyle = isOn ? '#ffd860' : '#8b95a5'; sCtx.font = '700 17px system-ui, sans-serif'; sCtx.textAlign = 'right';
+        sCtx.fillText(e.type === 'toggle' ? (val ? 'ON' : 'OFF') : String(val), rx + rw - 16, ty + maxH * 0.64);
+        sculptureHits.push({ kind: 'toggle', name: e.name, u0: rx / SCW, u1: (rx + rw) / SCW, v0: 1 - (ty + maxH) / SCH, v1: 1 - ty / SCH });
+        ty += maxH + 8;
+      }
+      sTex.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 3. PANEL 1: MAIN PANEL BY THE GALLERY MAP AT ENTRANCE (courtyard-start)
+    // Mounted on room-04/5o beside the map (s = +2.50, n = [0.866, -0.5], t = [-0.5, -0.866])
+    // =========================================================================
+    const MAP_WALL = { mid: [-6.118, -25.047], n: [0.866, -0.5], t: [-0.5, -0.866], s: 2.50 };
+    const MP_X = MAP_WALL.mid[0] + MAP_WALL.t[0] * MAP_WALL.s + MAP_WALL.n[0] * 0.085;
+    const MP_Z = MAP_WALL.mid[1] + MAP_WALL.t[1] * MAP_WALL.s + MAP_WALL.n[1] * 0.085;
+    const mapPanelGrp = new T.Group();
+    mapPanelGrp.name = 'mainTogglePanel1084';
+    mapPanelGrp.position.set(MP_X, 1.58, MP_Z);
+    mapPanelGrp.rotation.y = Math.atan2(MAP_WALL.n[0], MAP_WALL.n[1]);
+    scene.add(mapPanelGrp);
+
+    const MPW = 768, MPH = 960;
+    const mCv = document.createElement('canvas'); mCv.width = MPW; mCv.height = MPH;
+    const mCtx = mCv.getContext('2d');
+    const mTex = new T.CanvasTexture(mCv); mTex.colorSpace = T.SRGBColorSpace;
+    const mFrame = tagDecor(new T.Mesh(new T.BoxGeometry(1.42, 1.76, 0.05), bronzeMat));
+    mFrame.position.z = -0.028;
+    const mBrass = tagDecor(new T.Mesh(new T.BoxGeometry(1.46, 1.80, 0.03), brassMat));
+    mBrass.position.z = -0.038;
+    const mScreen = new T.Mesh(new T.PlaneGeometry(1.36, 1.70), new T.MeshBasicMaterial({ map: mTex, toneMapped: false }));
+    mScreen.name = 'mainTogglePanelScreen1084';
+    mapPanelGrp.add(mBrass, mFrame, mScreen);
+
+    const mainHits = [];
+    function drawMainPanel() {
+      mainHits.length = 0;
+      mCtx.fillStyle = '#11151e'; mCtx.fillRect(0, 0, MPW, MPH);
+      mCtx.strokeStyle = '#d4ad52'; mCtx.lineWidth = 8; mCtx.strokeRect(6, 6, MPW - 12, MPH - 12);
+      mCtx.fillStyle = '#ffdf88'; mCtx.font = '700 32px Georgia, serif'; mCtx.textAlign = 'center';
+      mCtx.fillText('GALLERY CONTROLS', MPW / 2, 46);
+      mCtx.fillStyle = '#9aa8bd'; mCtx.font = '500 18px system-ui, sans-serif';
+      mCtx.fillText('Click or tap any switch · Synced with room plinths', MPW / 2, 76);
+
+      const groups = [
+        { key: 'gallery', title: 'GALLERY ENHANCEMENTS' },
+        { key: 'sculpture', title: 'HELIX SCULPTURE' },
+        { key: 'guitar', title: 'GUITAR HOLOGRAM' },
+        { key: 'fountain', title: 'CENTER FOUNTAIN' },
+      ];
+      // Include any extra custom groups registered by other branches
+      const known = new Set(groups.map(g => g.key));
+      for (const e of helixToggles.list()) {
+        if (!known.has(e.group)) { known.add(e.group); groups.push({ key: e.group, title: e.group.toUpperCase() }); }
+      }
+
+      let y = 104;
+      for (const grp of groups) {
+        const items = helixToggles.list(grp.key);
+        if (!items.length) continue;
+        mCtx.fillStyle = '#d4ad52'; mCtx.font = '700 18px system-ui, sans-serif'; mCtx.textAlign = 'left';
+        mCtx.fillText(grp.title, 34, y + 16);
+        mCtx.strokeStyle = '#3a3428'; mCtx.lineWidth = 2;
+        mCtx.beginPath(); mCtx.moveTo(34, y + 24); mCtx.lineTo(MPW - 34, y + 24); mCtx.stroke();
+        y += 34;
+
+        // Special compact pair for guitar-prev / guitar-next side by side
+        let i = 0;
+        while (i < items.length) {
+          const e = items[i];
+          if (e.name === 'guitar-prev' && items[i + 1] && items[i + 1].name === 'guitar-next') {
+            const e2 = items[i + 1];
+            const bw = (MPW - 84) / 2, bh = 44;
+            for (const [bx, item] of [[34, e], [34 + bw + 16, e2]]) {
+              mCtx.fillStyle = '#1b2d42'; mCtx.fillRect(bx, y, bw, bh);
+              mCtx.strokeStyle = '#58c4f0'; mCtx.lineWidth = 2; mCtx.strokeRect(bx, y, bw, bh);
+              mCtx.fillStyle = '#e8faff'; mCtx.font = '700 20px system-ui, sans-serif'; mCtx.textAlign = 'center';
+              mCtx.fillText(String(item.get()), bx + bw / 2, y + 29);
+              mainHits.push({ name: item.name, u0: bx / MPW, u1: (bx + bw) / MPW, v0: 1 - (y + bh) / MPH, v1: 1 - y / MPH });
+            }
+            y += bh + 10;
+            i += 2;
+            continue;
+          }
+          if (e.type === 'info') {
+            const bh = 38;
+            mCtx.fillStyle = '#171d29'; mCtx.fillRect(34, y, MPW - 68, bh);
+            mCtx.fillStyle = '#ffd87a'; mCtx.font = '600 18px system-ui, sans-serif'; mCtx.textAlign = 'left';
+            const txt = String(e.get());
+            mCtx.fillText(txt.length > 54 ? txt.slice(0, 52) + '…' : txt, 46, y + 25);
+            y += bh + 8;
+            i++;
+            continue;
+          }
+          const bh = 46, rw = MPW - 68;
+          const val = e.get();
+          const isOn = e.type === 'toggle' ? !!val : true;
+          mCtx.fillStyle = isOn ? '#1c2a3a' : '#161922';
+          mCtx.fillRect(34, y, rw, bh);
+          mCtx.strokeStyle = isOn ? '#66c2e8' : '#434c5e';
+          mCtx.lineWidth = 2; mCtx.strokeRect(34, y, rw, bh);
+          mCtx.fillStyle = '#edf2f7'; mCtx.font = '600 20px system-ui, sans-serif'; mCtx.textAlign = 'left';
+          mCtx.fillText(e.label, 50, y + 30);
+          const pillW = 136, pillX = MPW - 34 - pillW - 10;
+          mCtx.fillStyle = e.type === 'toggle' ? (isOn ? '#2c7a4b' : '#4a262a') : '#2a384c';
+          mCtx.fillRect(pillX, y + 7, pillW, bh - 14);
+          mCtx.fillStyle = '#ffffff'; mCtx.font = '700 18px system-ui, sans-serif'; mCtx.textAlign = 'center';
+          const vStr = e.type === 'toggle' ? (isOn ? 'ON' : 'OFF') : String(val);
+          mCtx.fillText(vStr.length > 13 ? vStr.slice(0, 12) + '…' : vStr, pillX + pillW / 2, y + 29);
+          mainHits.push({ name: e.name, u0: 34 / MPW, u1: (34 + rw) / MPW, v0: 1 - (y + bh) / MPH, v1: 1 - y / MPH });
+          y += bh + 8;
+          i++;
+        }
+        y += 8;
+      }
+      mTex.needsUpdate = true;
+    }
+
+    // =========================================================================
+    // 4. REMOVABLE FENCE GATE (closes the split fence at z=-28.68 when dome is OFF)
+    // =========================================================================
+    const fenceGateGrp = new T.Group();
+    fenceGateGrp.name = 'startFenceGate1084';
+    fenceGateGrp.visible = !domeOn;
+    scene.add(fenceGateGrp);
+    {
+      const fMat = new T.MeshStandardMaterial({ color: 0x3a3228, roughness: 0.55, metalness: 0.65 });
+      const topBar = tagDecor(new T.Mesh(new T.BoxGeometry(3.92, 0.06, 0.06), fMat));
+      topBar.position.set(1.6, 0.96, -28.68); fenceGateGrp.add(topBar);
+      const midBar = tagDecor(new T.Mesh(new T.BoxGeometry(3.92, 0.05, 0.05), fMat));
+      midBar.position.set(1.6, 0.48, -28.68); fenceGateGrp.add(midBar);
+      for (let x = -0.3; x <= 3.51; x += 0.475) {
+        const post = tagDecor(new T.Mesh(new T.BoxGeometry(0.05, 1.0, 0.05), fMat));
+        post.position.set(x, 0.5, -28.68); fenceGateGrp.add(post);
+      }
+    }
+
+    // =========================================================================
+    // 5. OLD KINOTEKA HEXAGONAL ANNEX (built hidden; shown ONLY when domeOn === false)
+    // =========================================================================
+    const kinoRoot = new T.Group();
+    kinoRoot.name = 'helixAnnex1030';
+    const ko = kW(KROOM.cx, KROOM.cz);
+    kinoRoot.position.set(ko[0], KINO.rise, ko[1]);
+    kinoRoot.rotation.y = Math.atan2(KINO.F[0], KINO.F[1]);
+    kinoRoot.visible = false;
+    scene.add(kinoRoot);
+
+    const kinoUniforms = {};
+    const kinoWallMat = makeProjectedWallMat(T, dummyTex, rungTex, KCH, kinoUniforms);
+    const addKWall = (w, h, px, py, pz, rx, ry, rz, mat, name) => {
+      const m = tagDecor(new T.Mesh(makeTransformedPlane(T, w, h, px, py, pz, rx, ry, rz), mat));
+      m.name = name; kinoRoot.add(m);
+    };
+    const kFloor = tagDecor(new T.Mesh(makeHexCapGeo(T, 0.015, true), kinoWallMat)); kinoRoot.add(kFloor);
+    const kCeil = tagDecor(new T.Mesh(makeHexCapGeo(T, KCH, false), kinoWallMat)); kinoRoot.add(kCeil);
+    for (let i = 0; i < 6; i++) {
+      if (i === 3) continue;
+      const [nx, nz] = HEX_NORMS[i];
+      addKWall(SIDE, KCH, AP * nx, KCH / 2, AP * nz, 0, Math.atan2(-nx, -nz), 0, kinoWallMat, 'kinoHex-w' + i);
+    }
+    const kHalfD = KROOM.doorW / 2, kSideW = (SIDE - KROOM.doorW) / 2;
+    addKWall(kSideW, KCH, -AP, KCH / 2, -(kHalfD + kSideW / 2), 0, Math.PI / 2, 0, kinoWallMat, 'kinoHex-ws');
+    addKWall(kSideW, KCH, -AP, KCH / 2, +(kHalfD + kSideW / 2), 0, Math.PI / 2, 0, kinoWallMat, 'kinoHex-wn');
+    addKWall(KROOM.doorW, KCH - KROOM.doorH, -AP, KROOM.doorH + (KCH - KROOM.doorH) / 2, 0, 0, Math.PI / 2, 0, kinoWallMat, 'kinoHex-wt');
+    // Old Kinoteka plinth
+    const kPlinth = plinthGrp.clone();
+    kinoRoot.add(kPlinth);
+
+    // Kinoteka east wall cut management (ONLY cut when domeOn === false; restored cleanly when domeOn === true)
+    let kinoCutState = null;
+    function syncKinotekaWall() {
+      const hall = scene.getObjectByName('kino800-hall');
+      if (!hall) return;
+      if (!domeOn && !kinoCutState) {
+        const hiddenOrig = [], addedSegs = [];
+        const rise = KINO.rise;
+        for (const m of [...hall.children]) {
+          if (m.isMesh && m.position.x > 5.4 && m.position.y > rise + 2.5 && m.position.y < rise + 3.6 && Math.abs(m.position.z - KROOM.doorV) < 0.35) {
+            hiddenOrig.push(m); m.visible = false; continue;
+          }
+          const p = m.geometry && m.geometry.parameters;
+          if (!m.isMesh || !p || p.width !== 14 || Math.abs(m.position.x - 5.97) > 0.03) continue;
+          const H = p.height, y0 = m.position.y - H / 2;
+          hiddenOrig.push(m); m.visible = false;
+          const addSeg = (va, vb, ya, yb) => {
+            if (vb - va < 0.01 || yb - ya < 0.01) return;
+            const q = new T.Mesh(new T.PlaneGeometry(vb - va, yb - ya), m.material);
+            q.position.set(m.position.x, (ya + yb) / 2, (va + vb) / 2);
+            q.rotation.copy(m.rotation);
+            q.name = 'helixAnnex1030-hallwall';
+            q.userData.decor800 = true; q.userData.noRay = true; q.userData.decor = true; q.userData.noGrab = true;
+            hall.add(q); addedSegs.push(q);
+          };
+          addSeg(11, KROOM.doorV - kHalfD, y0, y0 + H);
+          addSeg(KROOM.doorV + kHalfD, 25, y0, y0 + H);
+          if (y0 + H > rise + KROOM.doorH + 0.01) addSeg(KROOM.doorV - kHalfD, KROOM.doorV + kHalfD, Math.max(y0, rise + KROOM.doorH), y0 + H);
+        }
+        kinoCutState = { hiddenOrig, addedSegs };
+      } else if (domeOn && kinoCutState) {
+        for (const m of kinoCutState.hiddenOrig) m.visible = true;
+        for (const q of kinoCutState.addedSegs) { q.parent && q.parent.remove(q); q.geometry.dispose(); }
+        kinoCutState = null;
+      }
+    }
+
+    // =========================================================================
+    // 6. HELIX SCULPTURE LOADING & GPU BAKE (shared between dome & old annex!)
+    // =========================================================================
+    let helixGrp = null, spineLeds = null, envRT = null, cylRT = null, silScene = null;
+
+    function attachHelixToActiveRoom() {
+      if (!helixGrp) return;
+      const parent = domeOn ? domeRoot : kinoRoot;
+      if (helixGrp.parent !== parent) parent.add(helixGrp);
+    }
 
     function disposeGPU() {
-      if (cylRT) { cylRT.dispose(); cylRT = null; }
-      if (envRT) { envRT.dispose(); envRT = null; }
       if (helixGrp) {
         helixGrp.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material.envMap = null; o.material.needsUpdate = true; } });
       }
-      wallUniforms.uCylMap.value = dummyTex;
-      wallUniforms.uReady.value = 0;
+      plinthMat.envMap = null; plinthMat.needsUpdate = true;
+      for (const u of [domeUniforms, kinoUniforms]) { u.uCylMap.value = dummyTex; u.uReady.value = 0; }
+      if (envRT) { envRT.dispose(); envRT = null; }
+      if (cylRT) { cylRT.dispose(); cylRT = null; }
       st.baked = false;
     }
 
@@ -649,110 +988,370 @@
       if (!helixGrp || !silScene) return;
       if (!envRT) {
         envRT = bakeLocalPMREM(T, renderer);
-        helixGrp.traverse(o => {
-          if (o.isMesh && o.material && o.material.isMeshStandardMaterial) {
-            o.material.envMap = envRT.texture;
-            o.material.needsUpdate = true;
-          }
-        });
+        helixGrp.traverse(o => { if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material.envMap = envRT.texture; o.material.needsUpdate = true; } });
         plinthMat.envMap = envRT.texture; plinthMat.needsUpdate = true;
-        collarMat.envMap = envRT.texture; collarMat.needsUpdate = true;
       }
       if (!cylRT) {
-        cylRT = bake63LedCylMap(T, renderer, silScene, mapSize);
-        wallUniforms.uCylMap.value = cylRT.texture;
-        wallUniforms.uReady.value = 1;
-        st.baked = true;
+        cylRT = bakeCylShadowMap(T, renderer, silScene, mapSize);
+        for (const u of [domeUniforms, kinoUniforms]) {
+          u.uCylMap.value = cylRT.texture;
+          u.uPx.value = 1 / mapSize;
+          u.uReady.value = 1;
+        }
       }
+      st.baked = true;
     }
 
     async function loadGLB() {
-      if (st.loaded || st.loading) return;
+      if (st.loading || st.loaded) return;
       st.loading = true;
       try {
-        const buf = await fetch(GLB_URL).then(r => { if (!r.ok) throw new Error('glb ' + r.status); return r.arrayBuffer(); });
-        const parts = parseGLB(T, buf);
+        const res = await fetch(GLB_URL);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const parts = parseGLB(T, await res.arrayBuffer());
         helixGrp = new T.Group(); helixGrp.name = 'helixAnnex1030-sculpture';
-        helixGrp.position.set(0, ROOM.plinthH, 0);
+        helixGrp.position.set(0, DOME.plinthH, 0);
         helixGrp.scale.setScalar(SCALE);
         helixGrp.rotation.y = spinAngle;
 
-        silScene = new T.Scene();
-        silScene.background = new T.Color(0x000000);
-        const silGrp = new T.Group();
-        silGrp.position.set(0, ROOM.plinthH, 0);
-        silGrp.scale.setScalar(SCALE);
+        silScene = new T.Scene(); silScene.background = new T.Color(0x000000);
+        const silGrp = new T.Group(); silGrp.position.set(0, DOME.plinthH, 0); silGrp.scale.setScalar(SCALE);
         silScene.add(silGrp);
         const silMat = new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide });
 
-        // Folded stainless steel material: warm amber bounce from the hidden outer-spine corner LEDs
-        // (NO center-column glow; center stays clean and open through the laser-cut ambigrams)
-        const makeSteelMat = (rough, col, envInt) => {
-          const m = new T.MeshStandardMaterial({
+        const makeSteelMat = (col, rough, envI) => {
+          const mat = new T.MeshStandardMaterial({
             color: col, metalness: 1.0, roughness: rough,
-            envMapIntensity: envInt, side: T.DoubleSide
+            envMapIntensity: envI, side: T.DoubleSide,
           });
-          m.onBeforeCompile = sh => {
-            sh.vertexShader = sh.vertexShader
-              .replace('#include <common>', '#include <common>\nvarying vec3 vHelixP;')
-              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHelixP = position;');
-            sh.fragmentShader = sh.fragmentShader
-              .replace('#include <common>', '#include <common>\nvarying vec3 vHelixP;')
+          mat.onBeforeCompile = shader => {
+            shader.vertexShader = shader.vertexShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vHelixPos;')
+              .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHelixPos = position;');
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vHelixPos;')
               .replace('#include <emissivemap_fragment>', [
                 '#include <emissivemap_fragment>',
-                'float kF = clamp((vHelixP.y - 0.1270) / 0.05079, 0.0, 62.0);',
-                'float phiS = (-7.25 - kF * 22.5) * 0.01745329252;',
-                'vec2 ledXZ = vec2(cos(phiS), sin(phiS)) * 0.196;',
-                'float dLed = length(vHelixP.xz - ledXZ);',
+                'float kR = clamp((vHelixPos.y - 0.1270) / 0.05079, 0.0, 62.0);',
+                'float phiL = -0.12653637 - kR * 0.39269908;',
+                'vec2 ledP = vec2(cos(phiL), sin(phiL)) * 0.196;',
+                'float dLed = length(vHelixPos.xz - ledP);',
                 'float spineBounce = exp(-dLed * 22.0) * 0.65 + exp(-dLed * 7.5) * 0.14;',
-                'totalEmissiveRadiance += vec3(1.0, 0.78, 0.44) * spineBounce;'
+                'totalEmissiveRadiance += vec3(1.0, 0.78, 0.44) * spineBounce;',
               ].join('\n'));
           };
-          m.customProgramCacheKey = () => 'helixSteel1034';
-          return m;
+          return mat;
         };
 
-        const matInner = makeSteelMat(0.24, 0xdce2ea, 2.2);
-        const matRungs = makeSteelMat(0.28, 0xd0d6e0, 1.9);
-
-        let tris = 0;
+        const matInner = makeSteelMat(0xdce2ea, 0.24, 1.30);
+        const matRungs = makeSteelMat(0xf0f4f8, 0.16, 1.45);
         for (const p of parts) {
           const isRungs = /rung/i.test(p.name);
           const mesh = tagDecor(new T.Mesh(p.geo, isRungs ? matRungs : matInner));
           mesh.name = 'helixAnnex1030-' + p.name;
-          mesh.castShadow = false; mesh.receiveShadow = false;
           helixGrp.add(mesh);
-
-          const silMesh = new T.Mesh(p.geo, silMat);
-          silGrp.add(silMesh);
-          tris += p.geo.index ? p.geo.index.count / 3 : p.geo.attributes.position.count / 3;
+          silGrp.add(new T.Mesh(p.geo, silMat));
         }
 
-        // 63 tiny warm-white LED emitters tucked hidden into the back corner of the triangular outer spine
-        // (parented to helixGrp so they rotate with the sculpture; hidden from outside views by the spine walls)
         const beadGeo = new T.SphereGeometry(0.006, 6, 5);
-        const beadMat = new T.MeshBasicMaterial({ color: 0xfff0cc, toneMapped: false });
-        const spineLeds = tagDecor(new T.InstancedMesh(beadGeo, beadMat, ROOM.rungs));
+        const beadMat = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+        spineLeds = tagDecor(new T.InstancedMesh(beadGeo, beadMat, DOME.rungs));
         spineLeds.name = 'helixAnnex1030-spine-leds';
         const m4 = new T.Matrix4(), q0 = new T.Quaternion(), sc1 = new T.Vector3(1, 1, 1), pV = new T.Vector3();
-        for (let k = 0; k < ROOM.rungs; k++) {
+        for (let k = 0; k < DOME.rungs; k++) {
           const yRaw = 0.1270 + k * 0.05079;
           const phiLed = LED_PHI0 + k * DPHI;
           pV.set(Math.cos(phiLed) * LED_R_RAW, yRaw, Math.sin(phiLed) * LED_R_RAW);
           m4.compose(pV, q0, sc1);
           spineLeds.setMatrixAt(k, m4);
+          spineLeds.setColorAt(k, WARM);
         }
         spineLeds.instanceMatrix.needsUpdate = true;
+        if (spineLeds.instanceColor) spineLeds.instanceColor.needsUpdate = true;
         helixGrp.add(spineLeds);
 
-        root.add(helixGrp);
-        st.loaded = true; st.loading = false; st.tris = tris;
+        attachHelixToActiveRoom();
+        st.loaded = true; st.loading = false;
         if (st.active) bakeGPU();
       } catch (e) {
         st.errs++; st.err = String(e); st.loading = false;
         console.warn('[helixAnnex1030]', e);
       }
     }
+
+    // =========================================================================
+    // 7. LIGHTING MODE MATH (from helix-standalone/src/room.js) + FLOATING UI
+    // =========================================================================
+    function computeWeightsAndColors() {
+      weights.fill(0);
+      if (mode === 3) {
+        weights.fill(1);
+      } else if (mode === 1) {
+        for (let k = 0; k < DOME.rungs; k++) {
+          let best = 0;
+          for (let c = 0; c < 4; c++) {
+            let d = ledAxis[k] - spinAngle - (NORTH + c * Math.PI / 2);
+            d = Math.atan2(Math.sin(d), Math.cos(d));
+            if (Math.abs(d) < NORTH_HALF) best = Math.max(best, 0.5 * (1 + Math.cos(Math.PI * d / NORTH_HALF)));
+          }
+          weights[k] = best;
+        }
+      } else if (mode === 4) {
+        for (let k = 0; k < DOME.rungs; k++) {
+          let best = 0;
+          for (let c = 1; c < 4; c++) {
+            let d = ledAxis[k] - spinAngle - (spotShadowAz + c * Math.PI / 2);
+            d = Math.atan2(Math.sin(d), Math.cos(d));
+            if (Math.abs(d) < NORTH_HALF) best = Math.max(best, 0.5 * (1 + Math.cos(Math.PI * d / NORTH_HALF)));
+          }
+          weights[k] = best;
+        }
+      } else if (mode === 5) {
+        const kap = -spinTravel / (2 * STEP_K);
+        for (let j = 0; j < 4; j++) {
+          let p = (kap + j * 12) % DOME.rungs; if (p < 0) p += DOME.rungs;
+          const k0 = Math.floor(p), f = p - k0, k1 = (k0 + 1) % DOME.rungs;
+          weights[k0] = Math.max(weights[k0], 1 - f);
+          weights[k1] = Math.max(weights[k1], f);
+        }
+      } else { // Mode 2: Traveling wave
+        const u = ((waveClock / WAVE_PERIOD) % 1 + 1) % 1;
+        const tri = u < 0.5 ? u * 2 : 2 - 2 * u;
+        const pos = tri * (DOME.rungs - 1);
+        const k0 = Math.min(DOME.rungs - 2, Math.floor(pos)), f = pos - k0;
+        weights[k0] = 1 - f; weights[k0 + 1] = f;
+        // Soft neighbor glow so the traveling band reads vividly on the circular dome
+        if (k0 > 0) weights[k0 - 1] = Math.max(weights[k0 - 1], 0.35 * (1 - f));
+        if (k0 + 2 < DOME.rungs) weights[k0 + 2] = Math.max(weights[k0 + 2], 0.35 * f);
+      }
+
+      for (let k = 0; k < DOME.rungs; k++) {
+        if (rgb) {
+          const h = ((k / DOME.rungs + rainbowClock / RAINBOW_PERIOD) % 1 + 1) % 1;
+          colors[k].setHSL(h, 1.0, 0.55);
+        } else if (mode === 4) {
+          colors[k].copy(AMBER);
+        } else {
+          colors[k].copy(WARM);
+        }
+        const w = weights[k];
+        const i4 = k * 4;
+        rungData[i4] = Math.min(255, Math.round(colors[k].r * 255));
+        rungData[i4 + 1] = Math.min(255, Math.round(colors[k].g * 255));
+        rungData[i4 + 2] = Math.min(255, Math.round(colors[k].b * 255));
+        rungData[i4 + 3] = Math.min(255, Math.round(w * 255));
+        if (spineLeds) {
+          const ledC = colors[k].clone().multiplyScalar(0.15 + 0.85 * w);
+          spineLeds.setColorAt(k, ledC);
+        }
+      }
+      rungTex.needsUpdate = true;
+      if (spineLeds && spineLeds.instanceColor) spineLeds.instanceColor.needsUpdate = true;
+      for (const u of [domeUniforms, kinoUniforms]) {
+        u.uSpotOn.value = mode === 4 ? 1.0 : 0.0;
+        u.uSpotAz.value = spotShadowAz;
+      }
+    }
+
+    // Compact floating HTML control strip (reused from helix-standalone/src/room.js), visible ONLY while inside the dome
+    const ui = document.createElement('div');
+    ui.id = 'helixModeUI1084';
+    ui.style.cssText = 'position:fixed;right:12px;top:110px;display:none;gap:6px;z-index:42;font:12px system-ui,sans-serif;flex-wrap:wrap;justify-content:flex-end;max-width:min(520px,62vw);pointer-events:auto';
+    const mkBtn = label => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.style.cssText = 'background:#0f1420cc;color:#c9ccd3;border:1px solid #d4ad5266;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;backdrop-filter:blur(4px)';
+      ['mousedown', 'pointerdown', 'touchstart'].forEach(ev => b.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+      return b;
+    };
+    const modeBtns = MODE_LABELS.map((t, i) => {
+      const b = mkBtn(t);
+      b.addEventListener('click', e => { setMode(i + 1); b.blur(); e.stopPropagation(); });
+      ui.appendChild(b); return b;
+    });
+    const colorBtn = mkBtn('Color: Warm white');
+    colorBtn.addEventListener('click', e => { setRGB(!rgb); colorBtn.blur(); e.stopPropagation(); });
+    ui.appendChild(colorBtn);
+    document.body.appendChild(ui);
+
+    function refreshFloatingUI() {
+      modeBtns.forEach((b, i) => {
+        const on = mode === i + 1;
+        b.style.background = on ? '#d4ad52cc' : '#0f1420cc';
+        b.style.color = on ? '#120e08' : '#d8dde6';
+        b.style.fontWeight = on ? '700' : '500';
+      });
+      colorBtn.textContent = rgb ? 'Color: RGB rainbow' : 'Color: Warm white';
+      colorBtn.style.background = rgb ? '#d4ad52cc' : '#0f1420cc';
+      colorBtn.style.color = rgb ? '#120e08' : '#d8dde6';
+    }
+
+    function setMode(m) {
+      mode = Math.min(5, Math.max(1, Math.round(m)));
+      if (mode === 4) {
+        // Aim spotlight shadow onto the wall ahead of viewer
+        const fwd = new T.Vector3(); cam.getWorldDirection(fwd);
+        spotShadowAz = Math.atan2(fwd.z, fwd.x);
+      }
+      refreshFloatingUI();
+      drawSculpturePlinth();
+      return mode;
+    }
+    function setRGB(v) { rgb = !!v; refreshFloatingUI(); helixToggles.notify(); return rgb; }
+    function setSpin(v) { spinOn = !!v; helixToggles.notify(); return spinOn; }
+
+    function setDome(on) {
+      domeOn = !!on;
+      domeRoot.visible = domeOn;
+      const dw = g.tags && g.tags.world && g.tags.world.helixDome;
+      if (dw) dw.setEnabled(domeOn);
+      const hd = g.tags && g.tags.doors;
+      if (hd && dw) {
+        const i = hd.findIndex(d => d.helixDome);
+        if (domeOn && i < 0) hd.push({ ...dw.door, id: 'courtyard-start' });
+        if (!domeOn && i >= 0) hd.splice(i, 1);
+      }
+      fenceGateGrp.visible = !domeOn;
+      if (window.__roadster785 && typeof window.__roadster785.setVisible === 'function') {
+        window.__roadster785.setVisible(!domeOn);
+      }
+      syncKinotekaWall();
+      attachHelixToActiveRoom();
+      // If visitor was standing inside the room that just closed, step them safely to courtyard-start or Kinoteka hall
+      if (!domeOn && cam.position.z < -28.4) {
+        g.view(0.5, -27.8, 1.6, -31.6);
+      } else if (domeOn) {
+        const [u, v] = kL(cam.position.x, cam.position.z);
+        if (u > 5.8 && v > 14 && v < 22) {
+          const p = kW(4.2, 18.15), t = kW(6.0, 18.15);
+          g.view(p[0], p[1], t[0], t[1]);
+        }
+      }
+      drawMainPanel();
+      return domeOn;
+    }
+
+    // Register toggles in window.helixToggles
+    helixToggles.register('domed-entrance', () => domeOn, v => setDome(v), { group: 'gallery', label: 'Domed Entrance Room', type: 'toggle' });
+    helixToggles.register('helix-spin', () => spinOn, v => setSpin(v), { group: 'sculpture', label: 'Helix Spin (2 RPM)', type: 'toggle' });
+    helixToggles.register('helix-rainbow', () => rgb, v => setRGB(v), { group: 'sculpture', label: 'RGB Rainbow Color', type: 'toggle' });
+    helixToggles.onChange(() => { drawMainPanel(); drawSculpturePlinth(); refreshFloatingUI(); });
+
+    // =========================================================================
+    // 8. WALKABILITY, MINIMAP REGISTRATION, RAYCAST INTERACTION, & GOTO MENU
+    // =========================================================================
+    const prevFloor = window.__floorH800;
+    window.__floorH800 = (wx, wz) => {
+      if (!domeOn) {
+        const [u, v] = kL(wx, wz);
+        if ((u >= 5.85 && u <= KROOM.uVest + 0.35 && Math.abs(v - KROOM.doorV) <= KROOM.doorW / 2 + 0.2) || inHexLocal(u - KROOM.cx, v - KROOM.cz, -0.2)) {
+          return KINO.rise;
+        }
+      }
+      return prevFloor ? prevFloor(wx, wz) : null;
+    };
+
+    (window.__walkExtra = window.__walkExtra || []).push((wx, wz) => {
+      if (domeOn) {
+        // The shared world now contains the dome floor, doorway and colliders.
+        return false;
+      } else {
+        // Old Kinoteka hexagonal annex walkability when dome is OFF
+        const curY = cam.position.y - 1.6;
+        if (Math.abs(curY - KINO.rise) > 0.6) return false;
+        const [u, v] = kL(wx, wz);
+        if (u >= 5.5 && u <= KROOM.uVest + 0.36) return Math.abs(v - KROOM.doorV) < KROOM.doorW / 2 - 0.28;
+        if (inHexLocal(u - KROOM.cx, v - KROOM.cz, 0.35)) return Math.hypot(u - KROOM.cx, v - KROOM.cz) >= DOME.plinthR + 0.26;
+        return false;
+      }
+    });
+
+    let minimapDome = domeOn;
+    // The shared world registers the dome room, door and colliders before the gallery starts.
+    try {
+      const W = g.tags && g.tags.world;
+      if (g.tags && g.tags.minimap && typeof g.tags.minimap.setData === 'function' && W) {
+        const updateMinimap = () => g.tags.minimap.setData({
+          rooms: W.rooms, doors: [...(g.tags.doors || [])], checkout: { x: 0, z: 0, width: 3.2 }
+        });
+        updateMinimap();
+        helixToggles.onChange(() => {
+          if (W.helixDome && W.helixDome.enabled !== minimapDome) {
+            minimapDome = W.helixDome.enabled; updateMinimap();
+          }
+        });
+      }
+    } catch (e) { console.warn('[helixDome1084] minimap register:', e); }
+
+    // Click / tap raycasting for BOTH panels (Main Panel by Map & Sculpture Control Plinth)
+    const ray = new T.Raycaster(), ndc = new T.Vector2();
+    function tryPanelHit(cx0, cy0) {
+      ndc.set((cx0 / innerWidth) * 2 - 1, -(cy0 / innerHeight) * 2 + 1);
+      ray.setFromCamera(ndc, cam);
+      // 1. Check Main Panel by the Map
+      if (Math.hypot(cam.position.x - MP_X, cam.position.z - MP_Z) < 9.0) {
+        const mh = ray.intersectObject(mScreen, false);
+        if (mh.length && mh[0].uv) {
+          const { x: u, y: v } = mh[0].uv;
+          for (const hb of mainHits) {
+            if (u >= hb.u0 && u <= hb.u1 && v >= hb.v0 && v <= hb.v1) {
+              helixToggles.toggle(hb.name);
+              return true;
+            }
+          }
+        }
+      }
+      // 2. Check Sculpture Control Plinth inside dome
+      if (domeOn && Math.hypot(cam.position.x - (DOME.cx + DOME.ctrlLocal[0]), cam.position.z - (DOME.cz + DOME.ctrlLocal[1])) < 5.5) {
+        const sh = ray.intersectObject(sScreen, false);
+        if (sh.length && sh[0].uv) {
+          const { x: u, y: v } = sh[0].uv;
+          for (const hb of sculptureHits) {
+            if (u >= hb.u0 && u <= hb.u1 && v >= hb.v0 && v <= hb.v1) {
+              if (hb.kind === 'mode') setMode(hb.val);
+              else if (hb.kind === 'toggle') helixToggles.toggle(hb.name);
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+    addEventListener('pointerdown', e => { if (e.button === 0 && tryPanelHit(e.clientX, e.clientY)) e.stopPropagation(); }, true);
+
+    const st = window.__helixAnnex1030 = {
+      built: true, loaded: false, loading: false, active: false, baked: false,
+      version: 1084, shape: 'circular-dome', plaqueText: PLAQUE_TEXT,
+      domeRoot, kinoRoot, mapPanelPos: [MP_X, MP_Z],
+      ctrlPlinthPos: [DOME.cx + DOME.ctrlLocal[0], DOME.cz + DOME.ctrlLocal[1]],
+      get domeOn() { return domeOn; }, setDome,
+      get mode() { return mode; }, setMode,
+      get rgb() { return rgb; }, setRGB,
+      get spinOn() { return spinOn; }, setSpin,
+      get spinAngle() { return spinAngle; },
+      setSpinAngle(rad) {
+        spinAngle = ((rad % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (helixGrp) helixGrp.rotation.y = spinAngle;
+        for (const u of [domeUniforms, kinoUniforms]) u.uSpin.value = spinAngle;
+        return spinAngle;
+      },
+      errs: 0, frames: 0,
+      spawn(key) {
+        const V = VIEWS[key] || VIEWS['helix-dome'];
+        g.view(V[0], V[1], V[2], V[3]);
+        if (typeof g.setPitch === 'function') g.setPitch(V[4]);
+        g.camera.position.y = 1.6;
+        g.camera.updateMatrixWorld();
+        if (!st.loaded && !st.loading) loadGLB();
+        else if (st.loaded && !st.baked) bakeGPU();
+      },
+    };
+
+    // Initial sync
+    setDome(domeOn);
+    refreshFloatingUI();
+    drawMainPanel();
+    drawSculpturePlinth();
 
     let lastT = performance.now();
     (function tick() {
@@ -763,47 +1362,56 @@
       lastT = now;
 
       const cp = cam.position;
-      const [u, v] = kL(cp.x, cp.z);
-      const vis = inHall(u, v) || inAnnex(u, v);
-      const near = nearKino(cp.x, cp.z);
+      // Check proximity to whichever room is active
+      let near = false, insideDome = false, showKino = false;
+      if (domeOn) {
+        const dDome = Math.hypot(cp.x - DOME.cx, cp.z - DOME.cz);
+        near = dDome < 24;
+        insideDome = dDome < DOME.R + 0.45 && cp.z < DOME.cz + DOME.portalZ;
+        kinoRoot.visible = false;
+      } else {
+        const [u, v] = kL(cp.x, cp.z);
+        near = u > -22 && u < 24 && v > -4 && v < 36;
+        showKino = (Math.abs(u) < 6.2 && v > 7 && v < 25.2) || inHexLocal(u - KROOM.cx, v - KROOM.cz, -0.4);
+        kinoRoot.visible = showKino;
+        syncKinotekaWall();
+      }
 
+      ui.style.display = insideDome ? 'flex' : 'none';
+
+      const vis = domeOn ? near : showKino;
       if (vis !== st.active) {
         st.active = vis;
-        root.visible = vis;
         if (vis) {
           if (!st.loaded && !st.loading) loadGLB();
           else if (st.loaded && !st.baked) bakeGPU();
         }
       }
-
-      if (!near && st.baked) {
-        disposeGPU();
-      }
+      if (!near && st.baked) disposeGPU();
 
       if (vis) {
         st.frames++;
-        wallUniforms.uTime.value += dt;
-        if (spinOn && helixGrp) {
+        waveClock += dt;
+        rainbowClock += dt;
+        if (spinOn) {
+          spinTravel += OMEGA * dt;
           spinAngle = (spinAngle + OMEGA * dt) % (Math.PI * 2);
-          helixGrp.rotation.y = spinAngle;
-          wallUniforms.uSpin.value = spinAngle;
+          if (helixGrp) helixGrp.rotation.y = spinAngle;
         }
+        for (const u of [domeUniforms, kinoUniforms]) {
+          u.uTime.value += dt;
+          u.uSpin.value = spinAngle;
+        }
+        computeWeightsAndColors();
       }
     })();
-
-    st.spawn = key => {
-      spawnView(g, key || 'meme-gene');
-      if (!st.active) { st.active = true; root.visible = true; }
-      if (!st.loaded && !st.loading) loadGLB();
-      else if (st.loaded && !st.baked) bakeGPU();
-    };
   }
 
   document.addEventListener('change', e => {
     const s = e.target; if (!s || s.id !== 'goto') return;
     if (s.value === '__helixAnnex1030') {
       e.stopImmediatePropagation(); e.preventDefault(); s.value = '';
-      if (window.__helixAnnex1030 && window.__helixAnnex1030.spawn) window.__helixAnnex1030.spawn('meme-gene');
+      if (window.__helixAnnex1030 && window.__helixAnnex1030.spawn) window.__helixAnnex1030.spawn('helix-dome');
     }
     setTimeout(() => s.blur(), 0);
   }, true);
@@ -811,11 +1419,11 @@
   function addMenuOption() {
     const s = document.getElementById('goto');
     if (!s || s.querySelector('option[value="__helixAnnex1030"]')) return;
-    let og = s.querySelector('optgroup[label="Kinoteka Annex"]');
-    if (!og) { og = document.createElement('optgroup'); og.label = 'Kinoteka Annex'; s.appendChild(og); }
+    let og = s.querySelector('optgroup[label="Front Entrance"]');
+    if (!og) { og = document.createElement('optgroup'); og.label = 'Front Entrance'; s.appendChild(og); }
     const o = document.createElement('option');
     o.value = '__helixAnnex1030';
-    o.textContent = 'The Patterns That Pattern Us (dark room)';
+    o.textContent = 'The Patterns That Pattern Us (domed room)';
     og.appendChild(o);
   }
 
@@ -830,16 +1438,7 @@
     if (g && g.scene && g.THREE && g.camera && g.renderer && !window.__helixAnnex1030) {
       try {
         install(g);
-        if (deepKey) {
-          window.__helixAnnex1030.spawn(deepKey);
-          const re = () => {
-            if (!document.pointerLockElement) return;
-            document.removeEventListener('pointerlockchange', re);
-            const [bu, bv] = kL(g.camera.position.x, g.camera.position.z);
-            if (!(inHall(bu, bv) || inAnnex(bu, bv))) window.__helixAnnex1030.spawn(deepKey);
-          };
-          document.addEventListener('pointerlockchange', re);
-        }
+        if (deepKey) window.__helixAnnex1030.spawn(deepKey);
       } catch (e) {
         console.warn('[helixAnnex1030]', e);
         window.__helixAnnex1030 = { err: String(e && e.stack || e) };
