@@ -554,7 +554,8 @@
     const dummyTex = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     dummyTex.needsUpdate = true;
     const wallUniforms = {};
-    const wallMat = makeProjectedWallMat(T, dummyTex, wallUniforms);
+    if (window.helixFX && window.helixFX.setMobile) window.helixFX.setMobile(isMob);
+    const wallMat = (window.helixFX && window.helixFX.makeProjectedWallMat) ? window.helixFX.makeProjectedWallMat(T, dummyTex, ROOM, wallUniforms) : makeProjectedWallMat(T, dummyTex, wallUniforms);
     wallUniforms.uPx.value = 1 / mapSize;
     st.wallUniforms = wallUniforms;
 
@@ -622,6 +623,7 @@
     const plinthGrp = new T.Group(); plinthGrp.name = 'helixAnnex1030-plinth';
     const plinthMat = new T.MeshStandardMaterial({ color: 0x16181e, metalness: 0.78, roughness: 0.40 });
     const collarMat = new T.MeshStandardMaterial({ color: 0x2a2016, metalness: 0.85, roughness: 0.35 });
+    if (window.helixFX && window.helixFX.enhancePlinthMat) { window.helixFX.enhancePlinthMat(T, plinthMat, 'body'); window.helixFX.enhancePlinthMat(T, collarMat, 'collar'); }
     const bodyH = ROOM.plinthH - 0.056;
     const body = new T.Mesh(new T.CylinderGeometry(ROOM.plinthR, ROOM.plinthR + 0.02, bodyH, 32), plinthMat);
     body.position.y = 0.04 + bodyH / 2;
@@ -712,8 +714,8 @@
           return m;
         };
 
-        const matInner = makeSteelMat(0.24, 0xdce2ea, 2.2);
-        const matRungs = makeSteelMat(0.28, 0xd0d6e0, 1.9);
+        const matInner = (window.helixFX && window.helixFX.makeSculptureMat) ? window.helixFX.makeSculptureMat(T, 'inner', 0.24, 0xdce2ea, 2.2) : makeSteelMat(0.24, 0xdce2ea, 2.2);
+        const matRungs = (window.helixFX && window.helixFX.makeSculptureMat) ? window.helixFX.makeSculptureMat(T, 'rungs', 0.28, 0xd0d6e0, 1.9) : makeSteelMat(0.28, 0xd0d6e0, 1.9);
 
         let tris = 0;
         for (const p of parts) {
@@ -732,6 +734,7 @@
         // (parented to helixGrp so they rotate with the sculpture; hidden from outside views by the spine walls)
         const beadGeo = new T.SphereGeometry(0.006, 6, 5);
         const beadMat = new T.MeshBasicMaterial({ color: 0xfff0cc, toneMapped: false });
+        if (window.helixFX && window.helixFX.registerBeadMat) window.helixFX.registerBeadMat(beadMat);
         const spineLeds = tagDecor(new T.InstancedMesh(beadGeo, beadMat, ROOM.rungs));
         spineLeds.name = 'helixAnnex1030-spine-leds';
         const m4 = new T.Matrix4(), q0 = new T.Quaternion(), sc1 = new T.Vector3(1, 1, 1), pV = new T.Vector3();
@@ -783,6 +786,7 @@
       if (vis) {
         st.frames++;
         wallUniforms.uTime.value += dt;
+        if (window.helixFX && window.helixFX.tick) window.helixFX.tick(dt);
         if (spinOn && helixGrp) {
           spinAngle = (spinAngle + OMEGA * dt) % (Math.PI * 2);
           helixGrp.rotation.y = spinAngle;
