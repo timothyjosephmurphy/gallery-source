@@ -908,7 +908,7 @@ function updateNearby(force) {
     if (p.dist - p.w / 2 < 5.5 && !p.hiReq && p.state === 'wall') { const hi = p.data.hi || '', u = ON_TJM || /^https:\/\/img\.tjm\.art\//.test(hi) ? hi : /^https:\/\/tjm\.art\//.test(hi) ? '/tjm' + hi.slice(15) : /^https:\/\/media\.vermillionaurora\.com\//.test(hi) ? '/mva' + hi.slice(34) : null; // preview: tjm.art images via the same-origin /tjm/ proxy (no copies)
       if (u) { p.hiReq = 1; p.hiUrl = u; hiQueue.push(p); } } if (p.state === 'wall') p.group.visible = p.dist < 24 || p.data.room === (curRoom && curRoom.id) || !!(window.game && window.game.freeze); });
 //#elif tags
-    if (p.state === 'wall') p.group.visible = p.dist < 24 || p.data.room === (curRoom && curRoom.id) || !!(window.game && window.game.freeze); });
+    if (p.state === 'wall') p.group.visible = !p._parkHidden && (p.dist < 24 || p.data.room === (curRoom && curRoom.id) || !!(window.game && window.game.freeze)); });
 //#elif gugg-ny splat
     if (p.dist - p.w / 2 < 5.5 && !p.hiReq && p.state === 'wall') { const hi = p.data.hi || '', u = ON_TJM || /^https:\/\/img\.tjm\.art\//.test(hi) ? hi : /^https:\/\/tjm\.art\//.test(hi) ? '/tjm' + hi.slice(15) : /^https:\/\/media\.vermillionaurora\.com\//.test(hi) ? '/mva' + hi.slice(34) : null; // preview: tjm.art images via the same-origin /tjm/ proxy (no copies)
       if (u) { p.hiReq = 1; p.hiUrl = u; hiQueue.push(p); } } if (p.state === 'wall') { p.group.visible = p.dist < 24 || p.data.room === (curRoom && curRoom.id) || !!(window.game && window.game.freeze); const near = p.dist < 14; if (p.plaque) p.plaque.visible = near; if (p.bar) p.bar.visible = near; } });
@@ -918,7 +918,7 @@ function updateNearby(force) {
 //#elif tags
   PL876.update();
 //#endif
-  const near = paintings.filter(p => p.state === 'wall').sort((a, b) => a.dist - b.dist).slice(0, spots.length);
+  const near = paintings.filter(p => p.state === 'wall' && !p._parkHidden && !p._parkNoHit).sort((a, b) => a.dist - b.dist).slice(0, spots.length);
   spots.forEach((s, k) => { const p = near[k]; if (!p) { s.intensity = 0; return; } const n = new THREE.Vector3(p.data.ix, 0, p.data.iz);
     s.intensity = 14; s.position.copy(p.group.position).addScaledVector(n, 1.1); s.position.y += 1.4; s.target.position.copy(p.group.position); });
   torches.forEach(t => t.d = t.pos.distanceTo(cp));
@@ -926,7 +926,7 @@ function updateNearby(force) {
   torchLights.forEach((l, k) => { if (tn[k] && l.userData.t !== tn[k]) { l.position.copy(tn[k].pos); l.userData.t = tn[k]; if (l.castShadow) l.shadow.needsUpdate = true; } });
 }
 updateNearby();
-const hitTargets = () => paintings.filter(p => p.state === 'wall' && p.group.visible).flatMap(p => [p.mesh, p.frame]);
+const hitTargets = () => paintings.filter(p => p.state === 'wall' && p.group.visible && !p._parkNoHit && !p._parkHidden).flatMap(p => [p.mesh, p.frame]);
 
 // ---- controls (from starter) ----
 const controls = new PointerLockControls(camera, document.body);

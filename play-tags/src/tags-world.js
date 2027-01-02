@@ -119,15 +119,45 @@ export function makeWorld(T, paintings = []) {
   for (const oc of T.openCourts || []) for (const f of oc.fences || []) fences.push({ x0: f.x0, z0: f.z0, x1: f.x1, z1: f.z1, court: oc.id, id: f.id, wood: !!f.wood, iron811: !!f.iron811 }); // #785 START outer-edge fence (#786 wood = patio fence, drawn by west786)
   for (const oc of T.openCourts || []) { for (const f of (oc.patio || {}).furniture || []) colliders.push({ x: f.at[0], z: f.at[1], r: f.r, kind: 'patio:' + f.kind }); if (oc.fountain) colliders.push({ x: oc.fountain.at[0], z: oc.fountain.at[1], r: oc.fountain.r, kind: 'fountain786' }); } // #786
   for (const oc of T.openCourts || []) for (const b of oc.booths798 || []) for (const r of b.racks) if (r.side !== 'back') { const L = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]), n = Math.ceil(L / 0.3); for (let i = 0; i <= n; i++) colliders.push({ x: r.a[0] + (r.b[0] - r.a[0]) * i / n, z: r.a[1] + (r.b[1] - r.a[1]) * i / n, r: 0.08, kind: 'booth798' }); } // #798 Paul market side racks
+  // #1086 (TJ): Open park mode — identify solid inner walls between hex cells (and between outer hex rooms
+  // and the 5 non-start interior garden courtyards), plus structural column positions at all 42 hex vertices.
+  const openParkWalls = [], hexColumns = [];
+  {
+    const byMid = new Map();
+    for (const w of walls) {
+      if (w.free || w.container || w.kino800 || w.k == null) continue;
+      const r = T.rooms.find(q => q.id === w.room);
+      if (!r || r.doorWalls.includes(w.k)) continue;
+      const mx = (w.x0 + w.x1) / 2, mz = (w.z0 + w.z1) / 2;
+      const px = mx + 1.5 * w.nx, pz = mz + 1.5 * w.nz;
+      let inner = false;
+      for (const r2 of T.rooms) if (r2.id !== r.id && Math.hypot(px - r2.center[0], pz - r2.center[1]) < r2.radius) { inner = true; break; }
+      if (!inner) continue;
+      w.openPark = true; w.parkOpen = false;
+      const key = (Math.round(mx * 5) / 5).toFixed(1) + ',' + (Math.round(mz * 5) / 5).toFixed(1);
+      if (!byMid.has(key)) {
+        const L = Math.hypot(w.x1 - w.x0, w.z1 - w.z0) || 1;
+        const entry = { id: 'park-' + (openParkWalls.length + 1), x: mx, z: mz, nx: w.nx, nz: w.nz, tx: (w.x1 - w.x0) / L, tz: (w.z1 - w.z0) / L, fullLen: r.radius, width: 7.75, spring: FULL_SPRING, rise: FULL_APEX - FULL_SPRING, height: FULL_APEX, rooms: [w.room], segs: [w] };
+        byMid.set(key, entry); openParkWalls.push(entry);
+      } else {
+        const entry = byMid.get(key); entry.rooms.push(w.room); entry.segs.push(w);
+      }
+    }
+    for (const r of T.rooms) for (const [vx, vz] of hexPoly(r.center, r.radius)) {
+      const ex = hexColumns.find(u => Math.hypot(u.x - vx, u.z - vz) < 0.2);
+      if (ex) { if (!ex.rooms.includes(r.id)) ex.rooms.push(r.id); }
+      else { const col = { x: vx, z: vz, r: 0.14, kind: 'hexColumn', rooms: [r.id] }; hexColumns.push(col); colliders.push(col); }
+    }
+  }
   function walkable(x, z) {
     for (const f of extra) if (f(x, z)) return true;
     if (!cells.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r) && !polys.some(P => inPoly(x, z, P))) return false; // #779 open courts
-    for (const w of walls) if (segDist(x, z, w.x0, w.z0, w.x1, w.z1) < MARGIN) return false;
+    for (const w of walls) if (!w.parkOpen && segDist(x, z, w.x0, w.z0, w.x1, w.z1) < MARGIN) return false;
     for (const w of fences) if (segDist(x, z, w.x0, w.z0, w.x1, w.z1) < MARGIN) return false; // #352 fence
     if (Math.hypot(x, z) < 0.7) return false; // #290: the checkout bubble's core (touching it at r < 1.2 checks out)
     for (const c of colliders) if (Math.hypot(x - c.x, z - c.z) < c.r + MARGIN) return false;
     return true; }
   function roomAt(x, z) { for (const r of rooms) if (r.kind === 'room' && inPoly(x, z, r.poly)) return r; if (Math.hypot(x, z) < RING_R + 1) return rooms.find(r => r.id === 'hub'); let b = null, bd = 1e9; for (const r of rooms) { const d = Math.hypot(x - r.center[0], z - r.center[1]); if (d < bd) { bd = d; b = r; } } return b; }
-  return { flares, rays, T, rooms, doors, paths, rings, walls, arcs, colliders, columns, skipped, art, gates, niches, outer, keepClear, inDoorZone, inPath, inView, walkable, roomAt, extra, fences, openA, hexPoly };
+  return { flares, rays, T, rooms, doors, paths, rings, walls, arcs, colliders, columns, skipped, art, gates, niches, outer, keepClear, inDoorZone, inPath, inView, walkable, roomAt, extra, fences, openA, hexPoly, openParkWalls, hexColumns };
 }
 export function inPoly(x, z, P) { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; }
