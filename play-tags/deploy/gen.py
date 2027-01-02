@@ -101,6 +101,7 @@ export default{async fetch(req,env){
   if(p==='/')return Response.redirect(u.origin+'/play/'+u.search+u.hash,302);
   if(p.startsWith('/play/'))p=p.slice(5);else if(p==='/play')p='/';
   if(/^\\/kinoteka\\/?$/i.test(p))p='/';else if(/^\\/kinoteka\\//i.test(p))p=p.slice(9);
+  if(p==='/darkdome'||p==='/darkdome/')p='/index.html';
   if(p==='/')p='/index.html';
   if(/^\\/art\\/[^/]+-317\\.webp$/.test(p))p='/img/play/preview-251/art-317/'+p.slice(5);
   for(const [a,b] of PROXY)if(!F[p]&&p.startsWith(a)&&/\\.(webp|jpe?g|png|glb|json)$/i.test(p)){

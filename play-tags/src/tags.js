@@ -40,6 +40,7 @@ import { installSigns818, installStarship818 } from './signs818.js'; // #818
 import { installKino800 } from './kino800.js'; // #800 Kinoteka cinema
 import { installGuitar764 } from './guitarHolo764.js'; // #764 guitar holograms on room plinths
 import { installGuitarHex } from './guitarHoloHex.js'; // guitar holos in the Mexico room (room-03) centre, cycling all 16 clips
+import { installDarkDomeSpawn } from './darkdomeSpawn.js'; // /play/darkdome deep link
 import { installBounty1004 } from './bounty1004.js'; // #1004 The Bounty of Satoshi art book on a plinth in room-10
 import { installRoomTitle769 } from './roomTitle769.js'; // #769 title = current room name
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
@@ -207,6 +208,7 @@ export function buildTags(scene, { CATALOG, LOW, MEDIUM }) {
   if (new URLSearchParams(location.search).get('holos') !== '1') window.__guitar764 = { off814: true }; else /* #814 (TJ): the original four guitar holograms stay parked OFF; ?holos=1 re-enables */
   try { window.__guitar764 = installGuitar764(root, T, LOW, W); } catch (e) { console.warn('[764]', e); window.__guitar764 = { err: String(e) }; } // #764 four guitar holograms on floor plinths
   try { window.__guitarHex = installGuitarHex(root, T, LOW, W); } catch (e) { console.warn('[guitarHex]', e); window.__guitarHex = { err: String(e) }; }
+  try { window.__darkdome = installDarkDomeSpawn(W); } catch (e) { console.warn('[darkdome]', e); window.__darkdome = { err: String(e) }; }
   try { window.__steeples784 = installSteeples784(root, W, T); } catch (e) { console.warn('[784]', e); } // #784 church steeples over the Berlin wall
   try { window.__berlin790 = installBerlinWall790(root, W, T); } catch (e) { console.warn('[790]', e); } // #790 Berlin mural: no frame, wall painted from its edges
   try { window.__court810 = installBerlinCourt810(root, W, T, LOW); } catch (e) { console.warn('[810]', e); window.__court810 = { err: String(e) }; } // #810 Bitcoin Courtyard after the real Berlin court

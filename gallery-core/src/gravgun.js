@@ -231,6 +231,12 @@ export function createGravGun(o) {
         p.room = r; p.group.position.set(d.x, d.y, d.z); p.group.rotation.set(0, Math.atan2(d.ix, d.iz), 0); p.moved = true;
       }
     }
+    for (const p of paintings) {
+      if (!p.moved || !p.plaque || !p.data || !p.data.plaqueAt) continue;
+      const fh = p.data.fh || p.data.h;
+      const spans = p.data.y - fh / 2 <= 1.45 && 1.45 <= p.data.y + fh / 2;
+      p.plaque.position.y = spans ? 1.45 - p.data.y : 0;
+    }
     if (gallery === "tags") rehangClustered(paintings);
     return n;
   }

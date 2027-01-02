@@ -251,7 +251,8 @@ export function installOpenPark({ THREE, root, W, roomColors, wallMat, travMat, 
     for (const bp of boundPaintings) {
       const p = bp.p;
       if (p.state !== 'wall') continue;
-      p.group.position.y = eased === 0 ? bp.origY : (bp.origY - dropY);
+      const baseY = Number.isFinite(p.data && p.data.y) ? p.data.y : bp.origY;
+      p.group.position.y = eased === 0 ? baseY : (baseY - dropY);
       p._parkNoHit = noHit;
       p._parkHidden = hidden;
       if (hidden) {
