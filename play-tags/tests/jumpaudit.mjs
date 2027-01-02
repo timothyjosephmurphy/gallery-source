@@ -14,7 +14,7 @@ await p.goto(url); await p.waitForFunction(() => window.game && game.tags && gam
 navs.length = 0;
 const r = await p.evaluate(async (N) => {
   window.__auditNoRender = true; const W = game.tags.world, frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const chk = { x: 0, z: 0, nx: 1, nz: 0 } /* #290: the checkout bubble at the centre */, nearGate = (x, z) => Math.hypot(x - chk.x, z - chk.z) < 1.45;
+  const chk = game.CHK ? { x: game.CHK.pos.x, z: game.CHK.pos.z, nx: game.CHK.n.x, nz: game.CHK.n.z } : { x: 0, z: 0, nx: 1, nz: 0 }, nearGate = (x, z) => Math.hypot(x - chk.x, z - chk.z) < 1.45;
   const jumped = () => window.__gateLeft || window.__checkoutGo || window.__dungeonGo || (window.__gatesNav && 0);
   const fails = []; let n = 0, phase = '';
   const at = async (x, z, tx, tz) => { if (nearGate(x, z)) return; game.view(x, z, tx ?? x + 1, tz ?? z); n++; await frame(); if (jumped()) { fails.push({ phase, x: +x.toFixed(2), z: +z.toFixed(2), gate: window.__gateLeft, chk: window.__checkoutGo, dun: window.__dungeonGo }); window.__gateLeft = window.__checkoutGo = window.__dungeonGo = null; } };
