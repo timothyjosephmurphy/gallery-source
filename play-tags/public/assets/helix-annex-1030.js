@@ -18,17 +18,33 @@
   window.__helixAnnex1030boot = true;
 
   // ---- Extensible toggle registry: window.helixToggles ----
+  const _prevReg = window.helixToggles;
   const _entries = new Map();
   const _listeners = new Set();
   function _notify() { for (const fn of _listeners) { try { fn(); } catch (e) {} } }
   const helixToggles = window.helixToggles = {
     register(name, getter, setter, opts) {
+      if (name && typeof name === 'object') {
+        const d = name;
+        _entries.set(d.name, {
+          name: d.name,
+          group: d.group || 'gallery',
+          label: d.label || d.name,
+          type: d.type || 'toggle',
+          default: d.default,
+          get: d.get || d.getter,
+          set: d.set || d.setter,
+        });
+        _notify();
+        return helixToggles;
+      }
       const o = typeof opts === 'string' ? { group: opts } : (opts || {});
       _entries.set(name, {
         name,
         group: o.group || 'gallery',
         label: o.label || name,
         type: o.type || 'toggle',
+        default: o.default,
         get: getter,
         set: setter,
       });
@@ -52,6 +68,11 @@
     onChange(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
     notify: _notify,
   };
+  if (_prevReg && typeof _prevReg.list === 'function') {
+    for (const d of _prevReg.list()) {
+      if (d && d.name && !_entries.has(d.name)) helixToggles.register(d);
+    }
+  }
   if (window.helixFX && window.helixFX.mirrorControls) window.helixFX.mirrorControls();
 
   // ---- Geometry constants ----

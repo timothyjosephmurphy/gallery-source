@@ -20,7 +20,7 @@ const r = await p.evaluate(async () => {
   out.eggs = []; for (const o of sc.children) { if (moving.has(o)) continue; if (!/^egg-/.test(o.name || '') || o.visible === false) continue; const bb = new T.Box3().setFromObject(o); if (bb.isEmpty() || bb.min.y > 2.4) continue; const c = bb.getCenter(new T.Vector3()), s = bb.getSize(new T.Vector3()), rr = Math.max(s.x, s.z) / 2; if (!window.__tagsEggClear(c.x, c.z, rr)) out.eggs.push(o.name + '@' + c.x.toFixed(1) + ',' + c.z.toFixed(1)); }
   const money = sc.children.find(o => /money|monetary|printer/i.test(o.name || '')); out.moneyPrinter = money ? money.name : null;
   // works to check: paintings on walls, murals, the Neural Dance wall
-  const works = []; for (const q of game.paintings) if (q.state === 'wall') works.push({ id: q.data.id, obj: q.group, w: q.w, h: q.h, plane: q.mesh });
+  const works = []; for (const q of game.paintings) if (q.state === 'wall' && !q._parkHidden) works.push({ id: q.data.id, obj: q.group, w: q.w, h: q.h, plane: q.mesh });
   sc.traverse(m => { if (m.name === 'mural' || m.name === 'neuralDance') { const g = m.parent; const s = new T.Vector3(); m.getWorldScale(s); const geo = m.geometry.parameters || {}; works.push({ id: g.name || m.name, obj: g, w: (geo.width || 1) * s.x, h: (geo.height || 1) * s.y, plane: m }); } });
   const rc = new T.Raycaster(); rc.layers.enableAll(); const occ = []; sc.traverse(m => { if ((m.isMesh || m.isInstancedMesh) && m.visible) occ.push(m); });
   const visible = m => { for (let q = m; q; q = q.parent) if (q.visible === false) return false; return true; };

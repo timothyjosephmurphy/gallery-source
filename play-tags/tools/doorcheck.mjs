@@ -3,7 +3,11 @@ import { domeSamples } from '../src/domeRoute1084.js';
 // doorway or block a path. Also: no wall across a door, every painting/plaque view zone clear, plaques at 1.45 m, no frame overlaps.
 import fs from 'node:fs';
 import { makeWorld, segDist } from '../src/tags-world.js';
+const PARK = process.argv.includes('--park') || process.env.PARK === '1';
 const C = JSON.parse(fs.readFileSync(new URL('../src/catalog.json', import.meta.url))), W = makeWorld(C.layout.tags, C.paintings), bad = [];
+if (PARK) { for (const pw of W.openParkWalls || []) { for (const w of pw.segs) w.parkOpen = true; W.doors.push({ x: pw.x, z: pw.z, nx: pw.nx, nz: pw.nz, width: pw.width, height: pw.height, spring: pw.spring, rise: pw.rise, full: true, room: pw.rooms[0], to: pw.rooms[1] || 'court', kind: 'room' }); }
+  const onParkWall = a => (W.openParkWalls || []).some(pw => pw.segs[0] && segDist(a.x, a.z, pw.segs[0].x0, pw.segs[0].z0, pw.segs[0].x1, pw.segs[0].z1) < 0.45 && Math.abs((a.ix || 0) * pw.nx + (a.iz || 0) * pw.nz) > 0.85);
+  const parkHiddenArt = W.art.filter(onParkWall); for (const a of parkHiddenArt) W.art.splice(W.art.indexOf(a), 1); }
 const CF = new URL('./module-colliders.json', import.meta.url); // dome + garden colliders, dumped from the live scene by tests/tagsaudit.mjs
 const extraCols = fs.existsSync(CF) ? JSON.parse(fs.readFileSync(CF)).filter(c => !W.colliders.some(w => Math.abs(w.x - c.x) < 1e-3 && Math.abs(w.z - c.z) < 1e-3)) : [];
 if (!fs.existsSync(CF)) console.log('note: no module-colliders.json yet (run tests/tagsaudit.mjs)');
@@ -11,7 +15,7 @@ for (const c of [...W.colliders, ...extraCols]) { const id = `${c.kind || 'prop'
   if (W.inDoorZone(c.x, c.z, c.r)) bad.push('in doorway: ' + id);
   if (W.inPath(c.x, c.z, c.r) && !/fountain/.test(c.kind)) bad.push('blocks path: ' + id);
   if (W.inView(c.x, c.z, c.r)) bad.push('blocks art/plaque: ' + id); }
-for (const d of W.doors) for (const w of W.walls) { if (segDist(d.x, d.z, w.x0, w.z0, w.x1, w.z1) < d.width / 2 - 0.05) bad.push(`wall across door ${d.room}->${d.to}`); }
+for (const d of W.doors) for (const w of W.walls) { if (w.parkOpen) continue; if (segDist(d.x, d.z, w.x0, w.z0, w.x1, w.z1) < d.width / 2 - 0.05) bad.push(`wall across door ${d.room}->${d.to}`); }
 for (const d of W.doors) for (const w of W.walls.filter(w => w.free)) for (const v of [0.6, 1.2]) for (const s of [1, -1]) { const x = d.x + s * d.nx * v, z = d.z + s * d.nz * v; if (!d.oneSided || s > 0) if (segDist(x, z, w.x0, w.z0, w.x1, w.z1) < 0.4) bad.push(`free wall ${w.id} in front of door ${d.room}->${d.to}`); }
 for (const p of W.paths) { const L = Math.hypot(p.x1 - p.x0, p.z1 - p.z0); for (let t = 0; t <= L; t += 0.25) { const x = p.x0 + (p.x1 - p.x0) * t / L, z = p.z0 + (p.z1 - p.z0) * t / L;
   for (const w of W.walls) if (segDist(x, z, w.x0, w.z0, w.x1, w.z1) < Math.min(0.5, p.width / 2) - 0.05 && !W.doors.some(d => Math.hypot(d.x - x, d.z - z) < 1)) { bad.push(`wall ${w.room}/${w.k ?? w.id} on path at ${x.toFixed(1)},${z.toFixed(1)}`); break; } } }
