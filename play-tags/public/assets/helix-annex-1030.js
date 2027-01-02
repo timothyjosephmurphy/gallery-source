@@ -52,6 +52,7 @@
     onChange(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
     notify: _notify,
   };
+  if (window.helixFX && window.helixFX.mirrorControls) window.helixFX.mirrorControls();
 
   // ---- Geometry constants ----
   // New domed circular room outside the front entrance (where the car sat)
@@ -554,7 +555,10 @@
     scene.add(domeRoot);
 
     const domeUniforms = {};
-    const domeWallMat = makeProjectedWallMat(T, dummyTex, rungTex, DOME.wallH, domeUniforms);
+    if (window.helixFX && window.helixFX.setMobile) window.helixFX.setMobile(isMob);
+    const domeWallMat = (window.helixFX && window.helixFX.makeProjectedWallMat)
+      ? window.helixFX.makeProjectedWallMat(T, dummyTex, { plinthH: DOME.plinthH, plinthR: DOME.plinthR, targetH: DOME.targetH, wallH: DOME.wallH, ceilH: DOME.wallH, rungTex, isDome: true }, domeUniforms)
+      : makeProjectedWallMat(T, dummyTex, rungTex, DOME.wallH, domeUniforms);
 
     // Interior circular drum wall (with doorway opening at +z)
     const inWall = tagDecor(new T.Mesh(makeCircularWallWithDoorGeo(T, DOME.R, DOME.wallH, DOME.doorW, DOME.doorH, true), domeWallMat));
@@ -675,6 +679,7 @@
     const plinthGrp = new T.Group(); plinthGrp.name = 'helixAnnex1030-plinth';
     const plinthMat = new T.MeshStandardMaterial({ color: 0x16181e, metalness: 0.78, roughness: 0.40 });
     const collarMat = new T.MeshStandardMaterial({ color: 0x2a2016, metalness: 0.85, roughness: 0.35 });
+    if (window.helixFX && window.helixFX.enhancePlinthMat) { window.helixFX.enhancePlinthMat(T, plinthMat, 'body'); window.helixFX.enhancePlinthMat(T, collarMat, 'collar'); }
     const bodyH = DOME.plinthH - 0.056;
     const pBody = new T.Mesh(new T.CylinderGeometry(DOME.plinthR, DOME.plinthR + 0.02, bodyH, 32), plinthMat);
     pBody.position.y = 0.04 + bodyH / 2;
@@ -703,7 +708,7 @@
     const pedCap = tagDecor(new T.Mesh(new T.BoxGeometry(0.62, 0.03, 0.42), brassMat)); pedCap.position.y = 0.895;
     ctrlGrp.add(ped, pedBase, pedCap);
 
-    const SCW = 512, SCH = 420;
+    const SCW = 640, SCH = 520;
     const sCv = document.createElement('canvas'); sCv.width = SCW; sCv.height = SCH;
     const sCtx = sCv.getContext('2d');
     const sTex = new T.CanvasTexture(sCv); sTex.colorSpace = T.SRGBColorSpace;
@@ -742,25 +747,32 @@
         sculptureHits.push({ kind: 'mode', val: i + 1, u0: bx / SCW, u1: (bx + btnW) / SCW, v0: 1 - (by + btnH) / SCH, v1: 1 - by / SCH });
       }
 
-      // Every toggle registered with group === 'sculpture'
+      // Every toggle registered with group === 'sculpture' (2-column grid when >4 items)
       const sToggles = helixToggles.list('sculpture');
-      let ty = 186;
-      const maxH = Math.min(48, Math.floor((SCH - ty - 18) / Math.max(1, sToggles.length)) - 8);
-      for (const e of sToggles) {
-        if (ty + maxH > SCH - 8) break;
+      const cols = sToggles.length > 4 ? 2 : 1;
+      const rows = Math.ceil(sToggles.length / cols);
+      const startY = 180, padX = 20, colGap = 12, rowGap = 8;
+      const rw = (SCW - padX * 2 - colGap * (cols - 1)) / cols;
+      const maxH = Math.min(46, Math.max(26, Math.floor((SCH - startY - 14 - rowGap * Math.max(0, rows - 1)) / Math.max(1, rows))));
+      for (let idx = 0; idx < sToggles.length; idx++) {
+        const e = sToggles[idx];
+        const col = idx % cols, row = Math.floor(idx / cols);
+        const rx = padX + col * (rw + colGap);
+        const ty = startY + row * (maxH + rowGap);
+        if (ty + maxH > SCH - 6) break;
         const val = e.get();
         const isOn = e.type === 'toggle' ? !!val : true;
-        const rx = 24, rw = SCW - 48;
         sCtx.fillStyle = isOn ? '#1e2c3e' : '#151922';
         sCtx.fillRect(rx, ty, rw, maxH);
         sCtx.strokeStyle = isOn ? '#e8c050' : '#4a5568';
         sCtx.lineWidth = 2; sCtx.strokeRect(rx, ty, rw, maxH);
-        sCtx.fillStyle = '#edf2f7'; sCtx.font = '600 18px system-ui, sans-serif'; sCtx.textAlign = 'left';
-        sCtx.fillText(e.label, rx + 16, ty + maxH * 0.64);
-        sCtx.fillStyle = isOn ? '#ffd860' : '#8b95a5'; sCtx.font = '700 17px system-ui, sans-serif'; sCtx.textAlign = 'right';
-        sCtx.fillText(e.type === 'toggle' ? (val ? 'ON' : 'OFF') : String(val), rx + rw - 16, ty + maxH * 0.64);
+        const lbl = e.label.length > 18 ? e.label.slice(0, 17) + '…' : e.label;
+        sCtx.fillStyle = '#edf2f7'; sCtx.font = '600 15px system-ui, sans-serif'; sCtx.textAlign = 'left';
+        sCtx.fillText(lbl, rx + 10, ty + maxH * 0.64);
+        const vStr = e.type === 'toggle' ? (val ? 'ON' : 'OFF') : String(val);
+        sCtx.fillStyle = isOn ? '#ffd860' : '#8b95a5'; sCtx.font = '700 14px system-ui, sans-serif'; sCtx.textAlign = 'right';
+        sCtx.fillText(vStr.length > 11 ? vStr.slice(0, 10) + '…' : vStr, rx + rw - 10, ty + maxH * 0.64);
         sculptureHits.push({ kind: 'toggle', name: e.name, u0: rx / SCW, u1: (rx + rw) / SCW, v0: 1 - (ty + maxH) / SCH, v1: 1 - ty / SCH });
-        ty += maxH + 8;
       }
       sTex.needsUpdate = true;
     }
@@ -778,7 +790,7 @@
     mapPanelGrp.rotation.y = Math.atan2(MAP_WALL.n[0], MAP_WALL.n[1]);
     scene.add(mapPanelGrp);
 
-    const MPW = 768, MPH = 960;
+    const MPW = 1024, MPH = 1280;
     const mCv = document.createElement('canvas'); mCv.width = MPW; mCv.height = MPH;
     const mCtx = mCv.getContext('2d');
     const mTex = new T.CanvasTexture(mCv); mTex.colorSpace = T.SRGBColorSpace;
@@ -812,64 +824,79 @@
         if (!known.has(e.group)) { known.add(e.group); groups.push({ key: e.group, title: e.group.toUpperCase() }); }
       }
 
-      let y = 104;
+      let y = 100;
+      const padX = 32, colGap = 16, colW = (MPW - padX * 2 - colGap) / 2;
+      const drawTile = (e, x, ty, w, bh) => {
+        const val = e.get();
+        const isOn = e.type === 'toggle' ? !!val : true;
+        mCtx.fillStyle = isOn ? '#1c2a3a' : '#161922';
+        mCtx.fillRect(x, ty, w, bh);
+        mCtx.strokeStyle = isOn ? '#66c2e8' : '#434c5e';
+        mCtx.lineWidth = 2; mCtx.strokeRect(x, ty, w, bh);
+        const pillW = w < 560 ? 116 : 156;
+        const pillX = x + w - pillW - 10;
+        const maxLbl = w < 560 ? 22 : 36;
+        const lbl = e.label.length > maxLbl ? e.label.slice(0, maxLbl - 1) + '…' : e.label;
+        mCtx.fillStyle = '#edf2f7'; mCtx.font = (w < 560 ? '600 19px' : '600 21px') + ' system-ui, sans-serif'; mCtx.textAlign = 'left';
+        mCtx.fillText(lbl, x + 14, ty + bh * 0.64);
+        mCtx.fillStyle = e.type === 'toggle' ? (isOn ? '#2c7a4b' : '#4a262a') : '#2a384c';
+        mCtx.fillRect(pillX, ty + 6, pillW, bh - 12);
+        mCtx.fillStyle = '#ffffff'; mCtx.font = '700 17px system-ui, sans-serif'; mCtx.textAlign = 'center';
+        const vStr = e.type === 'toggle' ? (isOn ? 'ON' : 'OFF') : String(val);
+        mCtx.fillText(vStr.length > 11 ? vStr.slice(0, 10) + '…' : vStr, pillX + pillW / 2, ty + bh * 0.64);
+        mainHits.push({ name: e.name, u0: x / MPW, u1: (x + w) / MPW, v0: 1 - (ty + bh) / MPH, v1: 1 - ty / MPH });
+      };
+
       for (const grp of groups) {
         const items = helixToggles.list(grp.key);
         if (!items.length) continue;
-        mCtx.fillStyle = '#d4ad52'; mCtx.font = '700 18px system-ui, sans-serif'; mCtx.textAlign = 'left';
-        mCtx.fillText(grp.title, 34, y + 16);
+        mCtx.fillStyle = '#d4ad52'; mCtx.font = '700 20px system-ui, sans-serif'; mCtx.textAlign = 'left';
+        mCtx.fillText(grp.title, padX, y + 18);
         mCtx.strokeStyle = '#3a3428'; mCtx.lineWidth = 2;
-        mCtx.beginPath(); mCtx.moveTo(34, y + 24); mCtx.lineTo(MPW - 34, y + 24); mCtx.stroke();
+        mCtx.beginPath(); mCtx.moveTo(padX, y + 26); mCtx.lineTo(MPW - padX, y + 26); mCtx.stroke();
         y += 34;
 
-        // Special compact pair for guitar-prev / guitar-next side by side
         let i = 0;
+        const twoCol = items.length >= 3;
         while (i < items.length) {
           const e = items[i];
           if (e.name === 'guitar-prev' && items[i + 1] && items[i + 1].name === 'guitar-next') {
             const e2 = items[i + 1];
-            const bw = (MPW - 84) / 2, bh = 44;
-            for (const [bx, item] of [[34, e], [34 + bw + 16, e2]]) {
-              mCtx.fillStyle = '#1b2d42'; mCtx.fillRect(bx, y, bw, bh);
-              mCtx.strokeStyle = '#58c4f0'; mCtx.lineWidth = 2; mCtx.strokeRect(bx, y, bw, bh);
+            const bh = 46;
+            for (const [bx, item] of [[padX, e], [padX + colW + colGap, e2]]) {
+              mCtx.fillStyle = '#1b2d42'; mCtx.fillRect(bx, y, colW, bh);
+              mCtx.strokeStyle = '#58c4f0'; mCtx.lineWidth = 2; mCtx.strokeRect(bx, y, colW, bh);
               mCtx.fillStyle = '#e8faff'; mCtx.font = '700 20px system-ui, sans-serif'; mCtx.textAlign = 'center';
-              mCtx.fillText(String(item.get()), bx + bw / 2, y + 29);
-              mainHits.push({ name: item.name, u0: bx / MPW, u1: (bx + bw) / MPW, v0: 1 - (y + bh) / MPH, v1: 1 - y / MPH });
+              mCtx.fillText(String(item.get()), bx + colW / 2, y + 30);
+              mainHits.push({ name: item.name, u0: bx / MPW, u1: (bx + colW) / MPW, v0: 1 - (y + bh) / MPH, v1: 1 - y / MPH });
             }
-            y += bh + 10;
+            y += bh + 8;
             i += 2;
             continue;
           }
           if (e.type === 'info') {
-            const bh = 38;
-            mCtx.fillStyle = '#171d29'; mCtx.fillRect(34, y, MPW - 68, bh);
-            mCtx.fillStyle = '#ffd87a'; mCtx.font = '600 18px system-ui, sans-serif'; mCtx.textAlign = 'left';
+            const bh = 40;
+            mCtx.fillStyle = '#171d29'; mCtx.fillRect(padX, y, MPW - padX * 2, bh);
+            mCtx.fillStyle = '#ffd87a'; mCtx.font = '600 19px system-ui, sans-serif'; mCtx.textAlign = 'left';
             const txt = String(e.get());
-            mCtx.fillText(txt.length > 54 ? txt.slice(0, 52) + '…' : txt, 46, y + 25);
+            mCtx.fillText(txt.length > 68 ? txt.slice(0, 66) + '…' : txt, padX + 14, y + 27);
             y += bh + 8;
             i++;
             continue;
           }
-          const bh = 46, rw = MPW - 68;
-          const val = e.get();
-          const isOn = e.type === 'toggle' ? !!val : true;
-          mCtx.fillStyle = isOn ? '#1c2a3a' : '#161922';
-          mCtx.fillRect(34, y, rw, bh);
-          mCtx.strokeStyle = isOn ? '#66c2e8' : '#434c5e';
-          mCtx.lineWidth = 2; mCtx.strokeRect(34, y, rw, bh);
-          mCtx.fillStyle = '#edf2f7'; mCtx.font = '600 20px system-ui, sans-serif'; mCtx.textAlign = 'left';
-          mCtx.fillText(e.label, 50, y + 30);
-          const pillW = 136, pillX = MPW - 34 - pillW - 10;
-          mCtx.fillStyle = e.type === 'toggle' ? (isOn ? '#2c7a4b' : '#4a262a') : '#2a384c';
-          mCtx.fillRect(pillX, y + 7, pillW, bh - 14);
-          mCtx.fillStyle = '#ffffff'; mCtx.font = '700 18px system-ui, sans-serif'; mCtx.textAlign = 'center';
-          const vStr = e.type === 'toggle' ? (isOn ? 'ON' : 'OFF') : String(val);
-          mCtx.fillText(vStr.length > 13 ? vStr.slice(0, 12) + '…' : vStr, pillX + pillW / 2, y + 29);
-          mainHits.push({ name: e.name, u0: 34 / MPW, u1: (34 + rw) / MPW, v0: 1 - (y + bh) / MPH, v1: 1 - y / MPH });
-          y += bh + 8;
-          i++;
+          const bh = 46;
+          if (twoCol && items[i + 1] && items[i + 1].type !== 'info' && items[i + 1].name !== 'guitar-prev') {
+            drawTile(e, padX, y, colW, bh);
+            drawTile(items[i + 1], padX + colW + colGap, y, colW, bh);
+            y += bh + 8;
+            i += 2;
+          } else {
+            drawTile(e, padX, y, MPW - padX * 2, bh);
+            y += bh + 8;
+            i++;
+          }
         }
-        y += 8;
+        y += 10;
       }
       mTex.needsUpdate = true;
     }
@@ -905,7 +932,9 @@
     scene.add(kinoRoot);
 
     const kinoUniforms = {};
-    const kinoWallMat = makeProjectedWallMat(T, dummyTex, rungTex, KCH, kinoUniforms);
+    const kinoWallMat = (window.helixFX && window.helixFX.makeProjectedWallMat)
+      ? window.helixFX.makeProjectedWallMat(T, dummyTex, { plinthH: DOME.plinthH, plinthR: DOME.plinthR, targetH: DOME.targetH, wallH: KCH, ceilH: KCH, rungTex, isDome: false }, kinoUniforms)
+      : makeProjectedWallMat(T, dummyTex, rungTex, KCH, kinoUniforms);
     const addKWall = (w, h, px, py, pz, rx, ry, rz, mat, name) => {
       const m = tagDecor(new T.Mesh(makeTransformedPlane(T, w, h, px, py, pz, rx, ry, rz), mat));
       m.name = name; kinoRoot.add(m);
@@ -1043,8 +1072,8 @@
           return mat;
         };
 
-        const matInner = makeSteelMat(0xdce2ea, 0.24, 1.30);
-        const matRungs = makeSteelMat(0xf0f4f8, 0.16, 1.45);
+        const matInner = (window.helixFX && window.helixFX.makeSculptureMat) ? window.helixFX.makeSculptureMat(T, 'inner', 0.24, 0xdce2ea, 1.30) : makeSteelMat(0xdce2ea, 0.24, 1.30);
+        const matRungs = (window.helixFX && window.helixFX.makeSculptureMat) ? window.helixFX.makeSculptureMat(T, 'rungs', 0.16, 0xf0f4f8, 1.45) : makeSteelMat(0xf0f4f8, 0.16, 1.45);
         for (const p of parts) {
           const isRungs = /rung/i.test(p.name);
           const mesh = tagDecor(new T.Mesh(p.geo, isRungs ? matRungs : matInner));
@@ -1055,6 +1084,7 @@
 
         const beadGeo = new T.SphereGeometry(0.006, 6, 5);
         const beadMat = new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+        if (window.helixFX && window.helixFX.registerBeadMat) window.helixFX.registerBeadMat(beadMat);
         spineLeds = tagDecor(new T.InstancedMesh(beadGeo, beadMat, DOME.rungs));
         spineLeds.name = 'helixAnnex1030-spine-leds';
         const m4 = new T.Matrix4(), q0 = new T.Quaternion(), sc1 = new T.Vector3(1, 1, 1), pV = new T.Vector3();
@@ -1398,6 +1428,7 @@
           spinAngle = (spinAngle + OMEGA * dt) % (Math.PI * 2);
           if (helixGrp) helixGrp.rotation.y = spinAngle;
         }
+        if (window.helixFX && window.helixFX.tick) window.helixFX.tick(dt);
         for (const u of [domeUniforms, kinoUniforms]) {
           u.uTime.value += dt;
           u.uSpin.value = spinAngle;
